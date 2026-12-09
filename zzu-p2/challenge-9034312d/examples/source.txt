@@ -1,0 +1,6 @@
+Synthetic work order for a non-invasive observation log.
+Step 1. An observation record is sent to independent checks of time and location metadata.
+Step 2a. Time review sends a timestamp decision to the report.
+Step 2b. Location review sends a location decision to the report.
+Step 3. The report combines both decisions. The source gives no durations.
+Requested edit: rename the Report label to Review summary. Retain all connections, positions and other labels.

@@ -1,0 +1,27 @@
+{
+  "kind": "line",
+  "x": "Day",
+  "y": "Mean",
+  "series": "Treatment",
+  "sheet": "Summary",
+  "header_row": 2,
+  "error_fields": [
+    "Lower",
+    "Upper"
+  ],
+  "error_mode": "bounds",
+  "error_definition": "95% confidence interval (synthetic)",
+  "xlabel": "Day",
+  "ylabel": "Length (mm)",
+  "title": "Synthetic workbook example",
+  "series_styles": {
+    "Control": {
+      "color": "#205c91",
+      "marker": "o"
+    },
+    "Sample": {
+      "color": "#af4c28",
+      "marker": "s"
+    }
+  }
+}

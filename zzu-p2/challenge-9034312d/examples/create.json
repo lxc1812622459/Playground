@@ -1,0 +1,246 @@
+{
+  "mode": "create",
+  "case_id": "synthetic-review",
+  "stem": "review",
+  "diagram": {
+    "size": [
+      920,
+      470
+    ],
+    "title": "Observation record review",
+    "components": [
+      {
+        "id": "record",
+        "label": "1. Observation\nrecord",
+        "box": [
+          45,
+          182,
+          172,
+          78
+        ],
+        "source": "E2",
+        "ports": [
+          {
+            "id": "a",
+            "side": "right",
+            "direction": "out",
+            "source": "E2",
+            "position": 0.25
+          },
+          {
+            "id": "b",
+            "side": "right",
+            "direction": "out",
+            "source": "E2",
+            "position": 0.75
+          }
+        ]
+      },
+      {
+        "id": "time",
+        "label": "2a. Time review",
+        "box": [
+          370,
+          100,
+          172,
+          78
+        ],
+        "source": "E3",
+        "ports": [
+          {
+            "id": "in",
+            "side": "left",
+            "direction": "in",
+            "source": "E2",
+            "position": 0.5
+          },
+          {
+            "id": "out",
+            "side": "right",
+            "direction": "out",
+            "source": "E3",
+            "position": 0.5
+          }
+        ]
+      },
+      {
+        "id": "location",
+        "label": "2b. Location review",
+        "box": [
+          370,
+          285,
+          172,
+          78
+        ],
+        "source": "E4",
+        "ports": [
+          {
+            "id": "in",
+            "side": "left",
+            "direction": "in",
+            "source": "E2",
+            "position": 0.5
+          },
+          {
+            "id": "out",
+            "side": "right",
+            "direction": "out",
+            "source": "E4",
+            "position": 0.5
+          }
+        ]
+      },
+      {
+        "id": "report",
+        "label": "Report",
+        "box": [
+          700,
+          182,
+          172,
+          78
+        ],
+        "source": "E5",
+        "ports": [
+          {
+            "id": "a",
+            "side": "left",
+            "direction": "in",
+            "source": "E3",
+            "position": 0.25
+          },
+          {
+            "id": "b",
+            "side": "left",
+            "direction": "in",
+            "source": "E4",
+            "position": 0.75
+          }
+        ]
+      }
+    ],
+    "connections": [
+      {
+        "id": "branch-time",
+        "from": "record.a",
+        "to": "time.in",
+        "kind": "sequence",
+        "source": "E2",
+        "via": [
+          [
+            283,
+            201.5
+          ],
+          [
+            283,
+            139
+          ]
+        ]
+      },
+      {
+        "id": "branch-location",
+        "from": "record.b",
+        "to": "location.in",
+        "kind": "sequence",
+        "source": "E2",
+        "via": [
+          [
+            283,
+            240.5
+          ],
+          [
+            283,
+            324
+          ]
+        ]
+      },
+      {
+        "id": "merge-time",
+        "from": "time.out",
+        "to": "report.a",
+        "kind": "sequence",
+        "source": "E3",
+        "via": [
+          [
+            620,
+            139
+          ],
+          [
+            620,
+            201.5
+          ]
+        ]
+      },
+      {
+        "id": "merge-location",
+        "from": "location.out",
+        "to": "report.b",
+        "kind": "sequence",
+        "source": "E4",
+        "via": [
+          [
+            620,
+            324
+          ],
+          [
+            620,
+            240.5
+          ]
+        ]
+      }
+    ]
+  },
+  "evidence": {
+    "E2": {
+      "file": "source.txt",
+      "locator": {
+        "lines": [
+          2,
+          2
+        ]
+      },
+      "quote": "Step 1. An observation record is sent to independent checks of time and location metadata."
+    },
+    "E3": {
+      "file": "source.txt",
+      "locator": {
+        "lines": [
+          3,
+          3
+        ]
+      },
+      "quote": "Step 2a. Time review sends a timestamp decision to the report."
+    },
+    "E4": {
+      "file": "source.txt",
+      "locator": {
+        "lines": [
+          4,
+          4
+        ]
+      },
+      "quote": "Step 2b. Location review sends a location decision to the report."
+    },
+    "E5": {
+      "file": "source.txt",
+      "locator": {
+        "lines": [
+          5,
+          5
+        ]
+      },
+      "quote": "Step 3. The report combines both decisions. The source gives no durations."
+    }
+  },
+  "export": {
+    "width_mm": 160,
+    "dpi": 300,
+    "required_labels": [
+      "Time review",
+      "Location review",
+      "Report"
+    ]
+  },
+  "uncertainties": [
+    "Source does not give step durations."
+  ]
+}

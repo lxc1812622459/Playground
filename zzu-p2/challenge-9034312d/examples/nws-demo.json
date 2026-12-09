@@ -1,0 +1,213 @@
+{
+  "mode": "create",
+  "case_id": "public-nws-demonstration",
+  "stem": "rain-gauge",
+  "evidence": {
+    "FIG": {
+      "file": "nws.pdf",
+      "locator": {
+        "page": 4,
+        "box_pt": [
+          382,
+          67,
+          599,
+          285
+        ]
+      },
+      "observation": "The upper-right diagram labels the funnel above a pivoted bucket, a drain below it, and a magnet and reed switch connected to the counter."
+    },
+    "TEXT": {
+      "file": "nws.pdf",
+      "locator": {
+        "page": 4
+      },
+      "quote": "gravity causes the bucket to pivot"
+    }
+  },
+  "diagram": {
+    "title": "Tipping-bucket rain gauge",
+    "size": [
+      930,
+      510
+    ],
+    "components": [
+      {
+        "id": "funnel",
+        "label": "Funnel",
+        "box": [
+          80,
+          82,
+          184,
+          56
+        ],
+        "source": "FIG",
+        "ports": [
+          {
+            "id": "out",
+            "side": "bottom",
+            "direction": "out",
+            "source": "FIG"
+          }
+        ]
+      },
+      {
+        "id": "bucket",
+        "label": "Pivoted bucket",
+        "box": [
+          80,
+          212,
+          184,
+          56
+        ],
+        "source": "FIG",
+        "ports": [
+          {
+            "id": "in",
+            "side": "top",
+            "direction": "in",
+            "source": "FIG"
+          },
+          {
+            "id": "drain",
+            "side": "bottom",
+            "direction": "out",
+            "source": "FIG"
+          },
+          {
+            "id": "tip",
+            "side": "right",
+            "direction": "out",
+            "source": "FIG"
+          }
+        ]
+      },
+      {
+        "id": "drain",
+        "label": "Drain outlet",
+        "box": [
+          80,
+          355,
+          184,
+          56
+        ],
+        "source": "FIG",
+        "ports": [
+          {
+            "id": "in",
+            "side": "top",
+            "direction": "in",
+            "source": "FIG"
+          }
+        ]
+      },
+      {
+        "id": "switch",
+        "label": "Magnet and\nreed switch",
+        "box": [
+          389,
+          205,
+          182,
+          70
+        ],
+        "source": "FIG",
+        "ports": [
+          {
+            "id": "in",
+            "side": "left",
+            "direction": "in",
+            "source": "FIG"
+          },
+          {
+            "id": "pulse",
+            "side": "right",
+            "direction": "out",
+            "source": "FIG"
+          }
+        ]
+      },
+      {
+        "id": "counter",
+        "label": "Station rain counter",
+        "box": [
+          702,
+          212,
+          200,
+          56
+        ],
+        "source": "FIG",
+        "ports": [
+          {
+            "id": "in",
+            "side": "left",
+            "direction": "in",
+            "source": "FIG"
+          }
+        ]
+      }
+    ],
+    "connections": [
+      {
+        "id": "collect",
+        "kind": "material",
+        "source": "FIG",
+        "label": "Collected rain",
+        "label_at": [
+          233,
+          178
+        ],
+        "from": "funnel.out",
+        "to": "bucket.in"
+      },
+      {
+        "id": "drainage",
+        "kind": "material",
+        "source": "FIG",
+        "label": "Discharge",
+        "label_at": [
+          220,
+          321
+        ],
+        "from": "bucket.drain",
+        "to": "drain.in"
+      },
+      {
+        "id": "tip",
+        "kind": "sequence",
+        "source": "FIG",
+        "label": "Bucket tips",
+        "label_at": [
+          325,
+          225
+        ],
+        "from": "bucket.tip",
+        "to": "switch.in"
+      },
+      {
+        "id": "signal",
+        "kind": "signal",
+        "source": "FIG",
+        "label": "Count signal",
+        "label_at": [
+          637,
+          225
+        ],
+        "from": "switch.pulse",
+        "to": "counter.in"
+      }
+    ]
+  },
+  "export": {
+    "width_mm": 165,
+    "dpi": 300,
+    "required_labels": [
+      "Funnel",
+      "Pivoted bucket",
+      "Drain outlet",
+      "reed switch",
+      "Station rain counter"
+    ]
+  },
+  "uncertainties": [
+    "Functional schematic, not to scale. Port positions illustrate flow topology. No dimensions inferred."
+  ]
+}
