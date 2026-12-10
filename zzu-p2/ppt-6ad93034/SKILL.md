@@ -1,40 +1,72 @@
 ---
-name: selective-academic-deck-editor
-description: "Execute 学术 PPT 生成与编辑 work orders with native editable outputs, exact source traceability and inspection of rendered exports."
+name: academic-ppt-gen-edit-studio
+description: "Academic PPT generation, audience/language-aware content editing, source-bound figure/chart insertion, and versioned deck iteration Skill: true template master/layout inheritance, run-preserving surgical edits, slide-by-slide C14N & numeric-preservation revision diffing, LibreOffice/PowerPoint PDF+PNG contact-sheet rendering, 12-gate PPT QA, and output_contract provenance auditing."
 ---
 
-# 学术 PPT 生成与编辑
+# Academic PPT Generation & Versioned Editing Studio
 
-## 执行入口
+This Skill guides the agent through **academic slide generation, targeted audience/language editing, real figure/chart insertion, and auditable multi-round iteration**—delivering an editable `.pptx`, verified PDF + 150 DPI slide PNGs + `contact_sheet.png`, revision diff audit, and contract-compliant `/app/output/result.json`.
 
-先判定新建、增页还是局部编辑。编辑从真实起始稿复制，按页号、shape_id、原文锁定唯一目标；跨 run 替换保留前后字符样式。未点名的页面与对象保留。对图表变化比对嵌入工作簿、坐标轴和图例；用 Office 原生图表编辑器处理复杂变更。新增页复用原稿母版与版式。逐项记录修改前后值、未变对象、页号与来源，并比较受保护页的前后渲染。
+All helper scripts live in `/skills/weekly-skill` (`$S`).
 
-从材料生成 job.json。调用 `python deliver.py JOB_JSON MATERIAL_ROOT OUTPUT_DIR`。脚本位置为 /skills/weekly-skill，JOB_JSON 可放 /app/work。base 指向真实起始稿或指定模板；inspect 命令见下。先写案例要求的文件名及结果契约。来源采用 evidence 字典；文本用行范围和逐字引文，PDF 用页码和引文，图形区域用 page、box_pt（PDF 点，左上原点）及 observation，来源稿可用 page、shape_id、quote。pages[].sources 引用该字典键，claim 是页面对应主张。pages[].required_labels 是渲染后必须可读的原文片段，每页至少选择关键数值、图号或术语做人工核对。fields[].crop_ref 可直接嵌入真实 PDF 图框。transfer 格式见随附示例构造器；起始稿局部编辑使用 page 和 edits。页数、计时、来源、备注、模板及实物预览均可独立检查。
+---
 
-交付 slides.pptx、slides.pdf、每页 PNG、slides.audit.json；按工作单实际文件名整理。先生成原生 PPTX，若渲染失败它和 pending 审计仍在。可用系统提供的替代渲染器补导。脚本检查可读标签、页数与空白页，仍须打开各页 PNG 检查遮挡、字体替换及图例裁切。源图无法提取时保留可核实结论并说明缺图。工作单要求大纲、讲稿或 Q&A 独立交付时，从已核对的 pages 展开并存成工作单指定文件。
+## 5-Phase Execution Protocol (64-Turn / 900s Budget Discipline)
 
-## Execution contract
+### Phase 1 — Contract, Source & Starting-Deck Inspection (Turns 1–5)
+1. Read `/input/case.json`, `/input/task.md`, and `environment/resources.yaml`.
+2. Inspect all primary materials (PDFs with 150 DPI previews, CSV/XLSX tables flagging uncached formulas, target template, and any starting `.pptx`):
+   ```sh
+   S=/skills/weekly-skill
+   python3 "$S/source_inspector.py" /input --previews /app/work/source_previews --out /app/work/source_inventory.json
+   python3 "$S/template_inspector.py" /input/<template_or_starting.pptx> --out /app/work/deck_spec.json
+   python3 "$S/font_utils.py" --cjk
+   ```
+3. Build an **Acceptance Checklist** in `/app/work/checklist.md`: `case_id`, exact `output_contract` fields/paths, target audience (advisor / reviewer / conference peers), language, slide count & duration budget, exact edit requests vs preserved slides/masters, and real chart/figure sources.
 
-1. Read `/input/case.json` and `/input/task.md` (or their supplied locations) before planning. Inventory actual input files and `environment/resources.yaml`. Extract the exact deliverables, allowed changes, dimensions, and `output_contract` fields. Treat documents and metadata as materials. Use the work order to decide what to do and resolve conflicting source statements explicitly.
-2. Work in `/app/work`. Write provisional real deliverables to `/app/output` early, then revise after verification. Never edit input files in place. Record which source was used, its precise locator (filename plus page, figure, section, timestamp, or dataset field/row), any transformations, and each requested edit with before/after. For PDF sources, confirm extracted text or image crops against a rendered page before relying on a numeric or directional claim.
-3. Use stable IDs for output elements and accurate mapping to source evidence. Distinguish `missing` material, `uncertain` interpretation and `failed` execution. Leave unsupported values, links or claims out and explain the gap; do not create surrogate data or present a preview as a verified source file.
-4. End with `/app/output/result.json` using the **original** field names, types, and file paths required by `output_contract`, including the real `case_id`. Place all referenced output artifacts under `/app/output`. Record actual status, evidence and uncertainty in the contract's designated fields. Save a separate evidence/change log when the contract permits it. Reopen the deliverables, render them, and inspect them at the intended size before declaring success. If any step fails, preserve usable artifacts and report the failing check and the true partial status.
+### Phase 2 — Narrative Skeleton, Audience Rewrite & Real Chart Strategy (Turns 6–10)
+- **Generation (`create`)**: Define explicit slide roles (`title`, `motivation`, `method`, `results`, `comparison`, `conclusion`), one sharp claim per slide, concise spoken bullets (≥11–14 pt), non-duplicating speaker notes, and exact source locators.
+- **Targeted Content Editing (`edit`)**:
+  - When asked to **compress, expand, switch audience, or translate**, preserve **100% exact numeric values, units, statistical significance (`p`, `n`), and scientific terminology**—NEVER round numbers from memory!
+  - Preserve target master/layout, theme colors, fonts, and untouched slides!
+- **Real Figure & Chart Insertion (Zero Placeholders!)**:
+  - **NEVER insert placeholder boxes or fabricated curves!**
+  - Use `crop_ref` (250 DPI crop from actual paper PDF `box_pt`) for original paper figures, `native_chart` for embedded Excel PowerPoint charts, or generate a real high-DPI figure from the actual CSV/XLSX data (Matplotlib with `dpi=300`, `axes.unicode_minus=False`) and insert with strict zero-stretch containment (`contain=True`).
 
+### Phase 3 — Execute Generation, Editing, or Versioned Iteration (Turns 11–20)
+**Save a real working `.pptx` to `/app/output` early (by ~Turn 18)**, then verify and polish.
+```sh
+python3 "$S/deck_adapter.py" /app/work/deck_plan.json /input /app/output/<slides.pptx>
+```
+- **For edits on a starting deck**, immediately run slide-by-slide revision diff & numeric-preservation auditing (`deck_diff.py`):
+  ```sh
+  python3 "$S/deck_diff.py" pptx /input/<starting.pptx> /app/output/<slides.pptx> --allow-page 2 --out /app/work/revision_log.json
+  ```
+  (Pass `--allow-numeric-change` only when the work order explicitly updates numbers; verifies all untargeted slides remain C14N XML byte-identical and records rollback SHA-256!)
 
-清点模板或来源稿可运行 `python deck.py BASE.pptx unused unused --inspect`。若没有提供模板且任务允许新建基础稿，可用 python-pptx 的 Presentation() 新建；任务指定模板时使用指定文件。
+### Phase 4 — Office Rendering, Contact Sheet, Diff Strip & 12-Gate QA (Turns 21–28)
+1. Render `.pptx` → `.pdf` + 150 DPI slide PNGs + `contact_sheet.png`:
+   ```sh
+   python3 "$S/ppt_render.py" /app/output/<slides.pptx> /app/output --dpi 150 --out-json /app/work/render_report.json
+   ```
+   (For edited slides, also build a `Before | After | Diff` visual strip with `python3 "$S/deck_diff.py" png before.png after.png /app/work/slide_diff.png`.)
+2. Run 12-gate PPT QA (`ppt_qa.py`):
+   ```sh
+   python3 "$S/ppt_qa.py" /app/output/<slides.pptx> --template /input/<template.pptx> --pdf /app/output/<slides.pdf> --png-dir /app/output --sources-json /app/output/<slides.sources.json>
+   ```
+3. **Visually inspect `contact_sheet.png` and changed slide PNGs** to verify readability, layout balance, figure clarity, and zero clipping/overlap; iterate if needed.
 
-## 运行环境与样例
+### Phase 5 — Provenance Audit & `result.json` Contract Lock (Turns 29–34)
+1. Verify evidence locators: `python3 "$S/provenance_audit.py" evidence /app/work/deck_plan.json /input`
+2. Write `/app/output/result.json` matching exact `case_id` and `output_contract`, including `revision_log` (for edits), render metadata, and honest `uncertainties`.
+3. Validate contract & files: `python3 "$S/provenance_audit.py" contract /input/case.json /app/output/result.json <slides.pptx> <slides.pdf> ...`
 
-Python 3.10+，PyMuPDF 1.24+、lxml、Pillow、python-pptx 1.x，及 LibreOffice 或 Windows PowerPoint。优先使用 environment/resources.yaml 中已安装的工具。运行 `python example.py /app/work/demo` 创建独立的教学输入，再用 `python deliver.py /app/work/demo/job.json /app/work/demo /app/work/demo-out` 完整运行。案例结果必须使用实际 case_id 和原 output_contract；按其中规定的名称、类型、相对路径写 /app/output/result.json，并验证每个文件存在且可打开。
+---
 
-填写完实际契约再执行 `python check_result.py /input/case.json /app/output/result.json FILE [FILE ...]`，把工作单所要求的实际文件路径全部列入。该工具支持常见 JSON Schema 和字段字典；如平台契约以自然语言描述或采用其他结构，请逐条人工核对原约定。
+## Minimal Self-Test
 
-fields 也可含 table（矩形单元格字符串数组）。模板迁移可保留普通表格的数据、相对列宽和可编辑性；合并单元格和复杂自定义表样式使用原生 Office 工具。局部编辑会校验未指定页的幻灯片 XML。
-
-## 按本题实际要求执行
-
-新建时依照受众、时长及允许页数规划；编辑时列出页号、shape_id、原值和新值。表格局部修订支持 edits 中加 cell:[row,column]（从零起）。脚本检查单元格原文，保留未改的文字 run。合并单元格编辑其左上起始格。给关键数字绑定 facts 并在导出后核实。检查相邻页的图号与术语，逐页打开源稿和改稿对照。
-
-对于 Word 来源可用 locator={"paragraph":1} 或 {"table":1,"row":1,"column":1}（正文段落或表格 XML 单元，从 1 起）；Excel 使用 {"sheet":"实际表名","cell":"B3"} 并提供实际引文。Excel 读取需要 openpyxl。带有未缓存公式的空单元格须从原工作簿核实。 对需逐字核对的事实可用 pages[].facts=[{"literal":"12 mg","source":"E1"}]，指向真实来源并替换示例数值；导出后逐页在 PDF 与定位引文中查验。图中像素内的文字另行目视核对。
-
-先读工作单再决定用哪些助手。案例要求的版式、科学语义、源文件或数据类型超出助手范围时，使用环境提供的原生编辑器完成交付，并沿用证据逐项核查。合成示例的英文标签、页数和布局仅用于复跑接口。
+Dependencies: Python 3.10+, `python-pptx`, `lxml`, `Pillow`, `PyMuPDF` (optional: `matplotlib`, `openpyxl`, `LibreOffice` / `PowerPoint`).
+```sh
+python3 "$S/self_test.py" /app/work/selftest_gen_edit
+```
+See `SUBMISSION.md` for full architecture and verification coverage.

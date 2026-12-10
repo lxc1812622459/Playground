@@ -1,0 +1,3 @@
+Model,Accuracy,Latency_ms
+Baseline,81.4,42.0
+Proposed,92.8,19.5
