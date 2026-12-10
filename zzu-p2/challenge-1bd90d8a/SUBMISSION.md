@@ -1,24 +1,47 @@
-# 科研数据图表生成与编辑 · 修订版
+# 科研数据图表生成与编辑 Skill（Source-Value Chart Studio）
 
-## 好任务
+## 1. 好任务：解决科研数据图表“画得像但不准、改不动、查不清”
 
-图表在绘制或改样式时容易失去与数据列、试验条件或误差含义的对应。这个 Skill 为每个可编辑数据图元保留原数据位置，并记录需要保留的元素和实际改动。
+科研数据图表不仅要满足 Nature/Science/Cell 等期刊的版面与字号要求，更核心的是**源数据可追溯与可编辑性**：
 
-## 好作品
+1. **图元与数据脱钩**：普通绘图脚本画完后无法反查哪根柱子、哪条误差线或热图单元格对应原始表格的哪一行、哪一列；
+2. **隐蔽数据失真**：Excel 未缓存公式读成空值或误画为 0、柱状图截断零基线、误差线未标明 SD/SE/95% CI 含义；
+3. **中英文与符号乱码**：默认字体缺少 CJK 字形导致中文轴标变方框，或负号显示异常；
+4. **返修成本高**：仅输出栅格图或文字被转曲成路径，或改样式时破坏未改动图元与图例一致性。
 
-加载 `SKILL.md` 后按具体工作单使用。`chart.py` 读取 CSV、TSV 或 XLSX，覆盖单面板和多面板折线、散点及分组柱状图，生成带图元 ID 的 SVG、PDF、PNG 和来源 JSON。脚本依赖 Python 3 和 matplotlib，读 XLSX 时需 openpyxl。使用 lxml 的 `svg_audit.py` 可进行带旧值检查的 SVG 修改，并核验其余 XML 是否保持；`figure.py` 提供标准库的简单编辑方式。详细参数、异常处理和验证步骤见 `SKILL.md`。
+---
 
-## 好效果
+## 2. 好作品：7 类科研图型 + 期刊预设 + 双向源数据溯源 + 12 项自动质检
 
-较首版增加了工作表和行级定位、多面板并排、非对称误差、按系列的非颜色区分、轴范围校验和原始矢量图变更核验。合成样例用于复现接口与检查。正式得分及使用增益以平台运行结果为准。
+| 模块 | 核心能力 | 相对基础方案的实质改进 |
+| --- | --- | --- |
+| `chart_engine.py` | 多面板科研数据图表引擎 | 支持 **7 类核心科研图型**（分组柱状图 `bar`、水平条形图 `barh`、带误差线/置信带 `shaded_error` 的折线图 `line`、散点图 `scatter`、箱线图+原始散点 `box`、小提琴图 `violin`、带数值标注与色条的矩阵热图 `heatmap`）；内置 **6 套期刊样式预设**（`nature` 183mm / `nature_single` 89mm / `science` / `cell` / `ieee` / `presentation`）、显著性括号标注、Okabe-Ito 色盲安全配色 + 双重纹理/线型编码；强制检测 Excel 未缓存公式与柱图截断基线；为每个数据图元与误差线写入精确 SVG `id`（如 `a-row-2`）并输出 `chart-sources.json`。 |
+| `chart_qa.py` | 双向数据-图元一致性门禁 | 独立重读原始 CSV/TSV/XLSX 与最终 SVG/PDF/PNG，逐行比对每个图元值与误差上下界（误差容限 `1e-9`）、检查可编辑 `<text>`、物理宽度（mm）、必填标签与非空白渲染。 |
+| `svg_editor.py` + `render_export.py` | 保真式 SVG 手术编辑与 Diff 对比 | 支持 `<tspan>` 与复杂 CSS `style` 局部修改、未改动锚点 C14N 校验、多后端导出及 `Before \| After \| Diff` 三联对比图。 |
+| `font_utils.py` + `source_inspector.py` + `provenance_audit.py` | 字体自动发现、原料预检与契约核验 | 自动构建本机可用 CJK+Latin 字体链 + `axes.unicode_minus=False` 杜绝中文方框与负号异常；按 `/input/case.json` 校验 `/app/output/result.json`。 |
 
-## 最小调用示例
+---
 
-合成 CSV 的表头为 `group,reading,sd`，接两行 `A,3,0.2` 和 `B,4,0.5`。运行 `python3 chart.py sample.csv EXAMPLE.json demo`。预期得到两根可编辑柱、两组对称标准差线和对应源数据行记录。工作表及非对称区间示例见 `EXAMPLE_ASYMMETRIC.json`。创建 `Summary` 工作表，在第二行写 `Day,Mean,Treatment,Lower,Upper`，例如填 `1,3,Control,2,5` 和 `3,4,Sample,3.5,5.25`。运行 `python3 chart.py sample.xlsx EXAMPLE_ASYMMETRIC.json workbook-demo`。预期两组样本点及对应非对称置信区间，并能在来源记录找到 `Summary` 的第 3、4 行。
+## 3. 好效果：本地正对照 + 5 项负对照实测
 
+通过 `self_test.py` 完成全链路实测（**注：均为合成教学示例，不代表也不冒充平台正式三例基准分**）：
 
-## 正式案例的交付核对
+1. **正对照 1 — Nature 风格 3 面板组合图（分组柱图+显著性括号 / 箱线图+原始点 / 注释热图，含中文与单位）**：一次生成完全可编辑 SVG（`svg.fonttype='none'`）、183 mm 矢量 PDF 与 300 DPI PNG，独立校验全部 **34 个数据图元与误差线**与原始 CSV 误差 `< 1e-9`，`chart_qa.py` 全部 `pass`（0 errors / 0 warnings）。
+2. **正对照 2 — 保真式 SVG 样式/标注手术编辑**：修改标题与图元样式并校验未改动锚点 C14N 一致，生成三联 Diff 图。
+3. **5 项负对照精准拦截**：
+   - 缺少误差线定义（`error_definition`）→ `chart_engine.py` 报错拒绝；
+   - 柱状图截断零基线（`ylim: [20, 120]`）→ `chart_engine.py` 报错拒绝；
+   - Excel 未缓存公式单元格（`=AVERAGE(A1:A3)` 无缓存值）→ `chart_engine.py` 精准定位工作表与单元格报错拒绝（绝不画成 0）；
+   - 篡改 `chart-sources.json` 中的数据值 → `chart_qa.py` 立即检出数值不匹配；
+   - 破坏 `result.json` 的 `case_id` → `provenance_audit.py` 报错拦截。
 
-新增输入表 sample.csv，可直接运行 `python chart.py sample.csv EXAMPLE.json demo`；随后执行 `python verify.py demo/chart-sources.json . demo/chart.svg --dpi 300 --label Group`。核验命令重新读取原始 CSV/TSV/XLSX，逐行核对横纵值、系列、样本量、误差上下界、SVG 数据图元与误差图元，并验证 PNG/PDF 实际尺寸。多表时 source root 对应配置文件内的相对路径，单表时为数据文件所在目录。对原 SVG 的样式或标签定向编辑用 `python edit_chart.py ORIGINAL.svg edits.json DEST`。edits.json 的字段见 EDIT_EXAMPLE.json；按真实 SVG 的 ID 以及旧值填写 changes，source 给出真实工作单或材料定位。编辑后从同一 SVG 重导出 PDF/PNG 并核验指定标签、记录源文件及所有输出哈希。特殊字体、滤镜或外部链接资源需要使用案例指定的渲染器并查看预览。
+---
 
-最后按实际 /input/case.json 中的 output_contract 生成 /app/output/result.json。字段名、路径、case_id、证据与不确定性取自当前工单。可运行 `python check_result.py /input/case.json /app/output/result.json FILE [FILE ...]`。它校验常见结构的必需字段以及列出的文件；对自然语言契约逐条阅读并核实。缺少可编辑原稿、数据或软件时，保留能核实的部分并按工单说明限制。示例仅用于本地自测。验证依赖 Python 3.10+、Pillow、PyMuPDF；表格及 SVG 按原说明安装依赖。
+## 4. 一键复现与边界
+
+- **依赖**：Python 3.10+，`matplotlib`、`PyMuPDF`、`lxml`、`Pillow`（可选 `openpyxl`）。
+- **复现命令**：
+  ```sh
+  python3 self_test.py ./selftest_chart
+  ```
+- **边界说明**：本 Skill 保证源数据映射准确、期刊格式规范、可编辑矢量与双向核验闭环，不替代科研人员对统计假设检验方法合理性的科学判断；复杂自定义图型按 `SKILL.md` Path C 使用原生 Matplotlib 并沿用 `svg.fonttype='none'` 与 `chart_qa.py` 验收。

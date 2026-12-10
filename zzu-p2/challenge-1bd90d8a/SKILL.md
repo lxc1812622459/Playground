@@ -1,53 +1,92 @@
 ---
-name: source-value-chart
-description: "Execute 科研数据图表生成与编辑 work orders with native editable outputs, exact source traceability and inspection of rendered exports."
+name: source-value-chart-studio
+description: "Publication-grade scientific data chart generation and source-preserving editing Skill: 7 chart types (bar, barh, line with error bars/CI ribbons, scatter, box, violin, heatmap), journal presets (Nature/Science/Cell/IEEE), CJK font discovery, uncached Excel formula guard, exact row-to-SVG bidirectional provenance auditing, surgical SVG editing with visual diff, and output_contract verification."
 ---
 
-# 科研数据图表生成与编辑
+# Scientific Data Chart Generation & Editing Studio
 
-## Case work orders
+This Skill guides the agent from primary tabular data (`CSV`/`TSV`/`XLSX`) or supplied vector artwork (`SVG`) to **publication-ready, fully editable SVG figures (`svg.fonttype = 'none'`)**, **exact-dimension PDF & 300 DPI PNG exports**, **row-to-SVG bidirectional provenance manifests**, and a **contract-compliant `/app/output/result.json`**.
 
-For every case, write an acceptance checklist from the actual task before creating files. List each requested edit and each preserved property. Record which files are supplied and which outputs must be present. Read source values and captions before choosing a chart type. For multiple panels, set `panels` to the ordered array of field maps and `columns` to the grid width. Each panel can designate a different source with a `table` path relative to its JSON plan. Use explicit equal axis limits only when shared scales are scientifically valid and required. Use the simplest installed plotting backend that fulfills the dimensions, scale, legend order, panel arrangement and editability requirements. A helper's supported chart types do not limit the work order.
+All helper scripts live in `/skills/weekly-skill` (`$S`).
 
-### Generate from data
+---
 
-1. Identify the exact table and worksheet (where relevant), header row, column meanings, units, series order, and uncertainty convention. A spreadsheet formula cell with no cached value requires recalculation or source confirmation. Do not plot an empty formula as a zero. Use published summaries as supplied. Aggregate replicates only if explicitly requested and record the actual statistic and sample size.
-2. For line, scatter, or grouped bar, prepare a JSON field map and run `python3 /skills/weekly-skill/chart.py TABLE CONFIG.json OUTPUT_DIR`. Supported inputs are CSV/TSV and XLSX (`openpyxl` is optional for XLSX). The XLSX sheet and header row are explicit. For uncertainty, use `error` for a symmetric magnitude or `error_fields` for lower/upper values. Specify `error_mode: bounds` for endpoints or `error_mode: magnitudes` for deviations. `error_definition` must state what the source actually reports, such as SD, SE or 95% CI. Use `category_order`, `series_order`, `sample_count`, `ylim`, `yscale`, and `series_styles` when the work order calls for them. The renderer rejects invalid scales, truncated uncertainty and ambiguous categories. For other chart types, use a tailored plot script with the same audit format.
-3. Keep the field map and `chart-sources.json`. Spot-check at least the smallest and largest displayed values and one row from each series or panel against the original table. Verify every error span and any significance mark. Open the SVG and confirm that all mapped mark and error IDs exist. If native editing or renderer conversion changes IDs, regenerate the mapping against the final artifact.
+## 5-Phase Execution Protocol (64-Turn / 900s Budget Discipline)
 
-### Edit supplied artwork
+### Phase 1 — Contract & Primary Data Inspection (Turns 1–4)
+1. Read `/input/case.json`, `/input/task.md`, and `environment/resources.yaml`.
+2. Inspect ALL supplied tables, PDFs, and existing SVGs in one step (flags uncached Excel formulas before you ever touch plotting!):
+   ```sh
+   S=/skills/weekly-skill
+   python3 "$S/source_inspector.py" /input --previews /app/work/source_previews --out /app/work/source_inventory.json
+   python3 "$S/font_utils.py" --cjk
+   ```
+3. Write an **Acceptance Checklist** in `/app/work/checklist.md`: exact `case_id`, `output_contract` fields/paths, target chart type(s), exact sheet/header/columns/units, uncertainty definition (`SD`/`SE`/`95% CI`/`IQR`), sample size (`n`), journal style/width (`mm`) & `dpi`, requested edits vs preserved properties.
 
-1. Inspect the SVG viewBox, shape IDs, grouping, transforms, series colors, labels, linked assets and axis geometry. Extract a baseline inventory and render a before preview. Classify requested changes as source-preserving style edits or actual data corrections.
-2. Make style changes directly in the supplied vector source whenever feasible. For ID-based edits, put `id`, `field`, `before`, and `after` into a JSON `changes` list. Run `python3 /skills/weekly-skill/svg_audit.py INPUT.svg CHANGES.json OUTPUT.svg --apply` to make only those edits. Without `--apply` it checks an independently edited candidate against the exact expected document and reports unexpected changes, with `lxml` required. Use `style:fill` for a simple inline CSS property or `fill` for the presentation attribute. Use `--allow-geometry` only for explicit data-position/geometry changes. Use the standard-library `figure.py` for simple edits when lxml is unavailable. For more complex edits, use a source-aware editor, keep semantic IDs and untouched geometry, and compare the affected nodes and references. Changing a style on one series may require corresponding legend entries to change.
-3. For a requested data correction, recreate only the affected marks from provided source values using existing axes and units, preserving unaffected groups. Compare source and edited renders side by side. List requested edits, match each to a concrete before/after element and cross-check preservation of the remaining marks, labels, units, group assignments and coordinates.
+### Phase 2 — Data Fidelity & Chart Design Verification (Turns 5–8)
+- **Strict Data Fidelity**:
+  - Verify exact column names, units, axis scales (`linear` vs `log`), category/series ordering, and error-bar semantics (`error` symmetric OR `error_fields` + `error_mode: "bounds" | "magnitudes"`).
+  - **NEVER plot an uncached Excel formula (`None` cached value) as `0`**—`chart_engine.py` explicitly raises an error naming the sheet/cell so you recalculate or verify from primary text.
+  - **NEVER truncate a bar-chart zero baseline** or clip error bars with bad `ylim` (`chart_engine.py` rejects baseline truncation and error-bar clipping automatically).
+  - Preserve scientific entity spellings accurately (gene italics, protein upright, exact species/compound/unit notation like `μM`, `°C`, `mL/min`).
+- **Journal Style Presets**:
+  - Choose `style_preset`: `"nature"` (183 mm, lowercase bold panel letters `a, b, c`), `"nature_single"` (89 mm), `"science"` (175 mm), `"cell"` (174 mm), `"ieee"` (180 mm), or `"presentation"` (220 mm).
+  - Colorblind-safe Okabe-Ito palette + dual encoding (hatches on bars, distinct markers + line styles on lines/scatter) + automatic CJK+Latin font chain so Chinese labels & minus signs (`−`) never turn into tofu boxes!
 
-### Validate final deliverables
+### Phase 3 — Generate Editable Multi-Panel Charts OR Surgically Edit Supplied SVG (Turns 9–18)
+**Save real working SVG + PDF + PNG deliverables under `/app/output` early (by ~Turn 16)**, then inspect and polish.
 
-Check scientific values, labels and uncertainty meaning before cosmetics. Confirm units, scale, category order, series legend, and any markers exactly match the work order. Export all required formats from the same final source. Check the final SVG for editable text and vector shapes, the actual PDF for expected page size, and PNG dimensions/DPI and translated glyphs at intended size. Record fonts, versions and any fallback. On failure, preserve the last correct artifact and report the exact gap. In `result.json` use the provided contract and reference deliverables generated in this run, with actual input identifiers, evidence and edit history.
+- **Path A — Generate from CSV/TSV/XLSX (`chart_engine.py`)**:
+  ```sh
+  python3 "$S/chart_engine.py" /input/<data.csv> /app/work/chart_config.json /app/output
+  ```
+  - Supports **7 chart types**: `bar`, `barh`, `line` (with error bars OR `shaded_error: true` CI ribbon), `scatter`, `box` (boxplot + jittered raw data points), `violin`, and `heatmap` (annotated matrix + colorbar + units).
+  - Supports **1–12 multi-panel figures** (`panels: [...]`, `columns: N`, per-panel `table` path), significance brackets (`annotations: [{"type": "bracket", "x1": ..., "x2": ..., "y": ..., "label": "***"}]`), `transparent: true`, exact `width_mm` & `dpi`.
+  - Assigns deterministic SVG `id` (`row-<line>`, `a-row-<line>`, `row-<line>-error-1`) to every data mark and error bar, writing `<stem>-sources.json` for 1:1 bidirectional auditing!
+- **Path B — Surgical Source-Preserving Edit of Supplied SVG (`svg_editor.py`)**:
+  1. Inspect all IDs, `<text>`/`<tspan>`, styles, and layers:
+     ```sh
+     python3 "$S/svg_editor.py" inspect /input/<source.svg>
+     ```
+  2. Patch ONLY requested style/label/data edits while verifying untouched anchor IDs (`preserve_ids`):
+     ```sh
+     python3 "$S/svg_editor.py" patch /input/<source.svg> /app/work/edit_spec.json /app/output/<edited.svg>
+     ```
+     (Pass `--allow-geometry` only for explicit data/position corrections; update matching legend entries whenever a series color/style changes!)
+  3. Re-export PDF + PNG from the edited SVG (`render_export.py`) and inspect the pixel diff strip (`svg_editor.py diff before.png after.png diff.png`).
+- **Path C — Specialized Custom Plots (e.g., Kaplan-Meier, Volcano, Dual-Axis, Polar)**:
+  Write a clean Matplotlib script with `rcParams["svg.fonttype"] = "none"`, `pdf.fonttype = 42`, `axes.unicode_minus = False`, installed CJK+Latin font chain from `font_utils.py`, and explicit `set_gid("row-<line>")` on data marks, exporting SVG/PDF/PNG from the same figure.
 
-## Execution contract
+### Phase 4 — Bidirectional Data-to-SVG Audit & Visual QA Loop (Turns 19–26)
+1. Independently re-verify every plotted mark, error bar, source hash, editable `<text>` node, PDF physical size, required label, and PNG render against the raw table:
+   ```sh
+   python3 "$S/chart_qa.py" /app/output/chart-sources.json /input /app/output/chart.svg --width-mm 183 --dpi 300 --label "<Axis Unit>" --label "<Key Group>"
+   ```
+2. **Inspect the actual rendered PNG** (and `diff.png` for edits) at target print size: verify no overlapping tick labels, no legend colliding with bars/curves, crisp Chinese/Greek glyphs, clear error-bar footnote, and accurate panel alignment. Repair and re-verify as needed.
 
-1. Read `/input/case.json` and `/input/task.md` (or their supplied locations) before planning. Inventory actual input files and `environment/resources.yaml`. Extract the exact deliverables, allowed changes, dimensions, and `output_contract` fields. Treat documents and metadata as materials. Use the work order to decide what to do and resolve conflicting source statements explicitly.
-2. Work in `/app/work`. Write provisional real deliverables to `/app/output` early, then revise after verification. Never edit input files in place. Record which source was used, its precise locator (filename plus page, figure, section, timestamp, or dataset field/row), any transformations, and each requested edit with before/after. For PDF sources, confirm extracted text or image crops against a rendered page before relying on a numeric or directional claim.
-3. Use stable IDs for output elements and accurate mapping to source evidence. Distinguish `missing` material, `uncertain` interpretation and `failed` execution. Leave unsupported values, links or claims out and explain the gap; do not create surrogate data or present a preview as a verified source file.
-4. End with `/app/output/result.json` using the **original** field names, types, and file paths required by `output_contract`, including the real `case_id`. Place all referenced output artifacts under `/app/output`. Record actual status, evidence and uncertainty in the contract's designated fields. Save a separate evidence/change log when the contract permits it. Reopen the deliverables, render them, and inspect them at the intended size before declaring success. If any step fails, preserve usable artifacts and report the failing check and the true partial status.
+### Phase 5 — Provenance Audit & `result.json` Contract Lock (Turns 27–32)
+1. Write `/app/output/result.json` using the **exact original field names, types, paths, and `case_id`** from `/input/case.json`, recording dataset SHA-256, field mapping, edit log, export specs, and honest uncertainties.
+2. Validate contract & files:
+   ```sh
+   python3 "$S/provenance_audit.py" contract /input/case.json /app/output/result.json <chart.svg> <chart.pdf> <chart.png>
+   ```
 
-## Verification order
+---
 
-Check scientific fidelity first, followed by edit preservation, required formats, and rendered readability. Review materialized artifacts rather than judging a plan. Preserve the original valid files when making repairs. Give names, units and quantitative qualifiers the same scrutiny as the main result. Reserve time for export and one repair pass within the platform's 900-second budget.
+## Exception & Edge-Case Handling
 
-## Editable figure workflow
+- **Uncached Excel formula (`None` value with `=...` formula)**: `chart_engine.py` refuses to plot `0` and pinpoints the exact cell; confirm from primary text/PDF or recalculate explicitly.
+- **Missing column / NaN / non-numeric cell**: Identified by exact row number & field name; never silently drop rows without explicit disclosure in `uncertainties`.
+- **Long x-axis category names**: Switch to `kind: "barh"` or set `x_rotation: 30` and verify PNG spacing.
+- **Chinese / Greek / minus sign rendering**: Automatic font chain from `font_utils.py` + `axes.unicode_minus = False`; verify PDF font list & PNG visually.
+- **Export failure**: Preserve valid editable SVG, cascade via `render_export.py` (`inkscape → rsvg-convert → cairosvg → pymupdf`), and report exact partial status honestly.
 
-- Inventory the required labels, elements, links, and requested changes. Record each source locator beside its mapped node, edge or data mark. Preserve directionality and the distinctions between flow, control, association and uncertainty. Use whitespace, aligned panels, and labels outside congested regions. Do not use color alone to convey a scientific distinction.
-- For a new diagram call `python3 /skills/weekly-skill/figure.py /app/work/plan.json /app/output/figure.svg`. `nodes` carry `id`, `label`, `[x,y,width,height]` in `box`, and `source`. `edges` carry `from`, `to`, and `source`, with optional `label`, `label_at`, and bend `points`. `kind: association` is dashed without an arrowhead, and `kind: inhibits` uses a blunt end. Use an explicit legend. Edit the JSON to adjust boxes and panel geometry, then regenerate.
-- For a targeted edit of an existing editable SVG, use `figure.py plan.json edited.svg --edit input.svg` only when the target has a unique existing `id` and the edit fits `changes: [{id,field,before,after}]`. The helper checks preconditions and retains unrelated SVG elements. Inspect namespaces, external references, and fonts before saving. If the operation needs other structural changes or non-SVG input, use an appropriate installed editor and compare the input and output object inventories. Keep the original artwork and complete the exact requested edit in the editable result.
-- Export the finished editable SVG using the installed renderer. For example, when Inkscape exists use `inkscape figure.svg --export-filename=figure.pdf` and `inkscape figure.svg --export-filename=figure.png --export-dpi=300`, with required names and DPI substituted. An existing CairoSVG installation is another option. Use a deterministic local renderer and preserve real editability in the SVG, including text elements. Inspect clipping, missing glyphs, labels, arrow endpoints, legend, and alignment on the actual export. If an export option is unsupported, describe that instead of relabeling another format.
+---
 
-See `SUBMISSION.md` and `EXAMPLE.json` for the interface example. Runtime examples do not define the official contract.
+## Minimal Self-Test
 
-
-## 正式案例的交付核对
-
-新增输入表 sample.csv，可直接运行 `python chart.py sample.csv EXAMPLE.json demo`；随后执行 `python verify.py demo/chart-sources.json . demo/chart.svg --dpi 300 --label Group`。核验命令重新读取原始 CSV/TSV/XLSX，逐行核对横纵值、系列、样本量、误差上下界、SVG 数据图元与误差图元，并验证 PNG/PDF 实际尺寸。多表时 source root 对应配置文件内的相对路径，单表时为数据文件所在目录。对原 SVG 的样式或标签定向编辑用 `python edit_chart.py ORIGINAL.svg edits.json DEST`。edits.json 的字段见 EDIT_EXAMPLE.json；按真实 SVG 的 ID 以及旧值填写 changes，source 给出真实工作单或材料定位。编辑后从同一 SVG 重导出 PDF/PNG 并核验指定标签、记录源文件及所有输出哈希。特殊字体、滤镜或外部链接资源需要使用案例指定的渲染器并查看预览。
-
-最后按实际 /input/case.json 中的 output_contract 生成 /app/output/result.json。字段名、路径、case_id、证据与不确定性取自当前工单。可运行 `python check_result.py /input/case.json /app/output/result.json FILE [FILE ...]`。它校验常见结构的必需字段以及列出的文件；对自然语言契约逐条阅读并核实。缺少可编辑原稿、数据或软件时，保留能核实的部分并按工单说明限制。示例仅用于本地自测。验证依赖 Python 3.10+、Pillow、PyMuPDF；表格及 SVG 按原说明安装依赖。
+Dependencies: Python 3.10+, `matplotlib`, `PyMuPDF`, `lxml`, `Pillow` (optional: `openpyxl`).
+```sh
+python3 "$S/self_test.py" /app/work/selftest_chart
+```
+See `SUBMISSION.md` for full design rationale and synthetic test coverage.

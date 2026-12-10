@@ -1,9 +1,0 @@
-{
-  "kind": "bar",
-  "x": "group",
-  "y": "reading",
-  "error": "sd",
-  "error_definition": "standard deviation (synthetic)",
-  "xlabel": "Group",
-  "ylabel": "Reading (mm)"
-}

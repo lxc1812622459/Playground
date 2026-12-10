@@ -1,0 +1,7 @@
+Group,Series,Mean,SD,N
+对照组,Wildtype,42.5,3.2,6
+对照组,Knockout,39.8,2.9,6
+处理组A,Wildtype,68.4,4.5,6
+处理组A,Knockout,51.2,3.8,6
+处理组B,Wildtype,89.6,5.1,6
+处理组B,Knockout,54.0,4.1,6
