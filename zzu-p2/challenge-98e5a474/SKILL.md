@@ -1,36 +1,74 @@
 ---
-name: source-bound-schematic
-description: "Execute 科研示意图生成与编辑 work orders with native editable outputs, exact source traceability and inspection of rendered exports."
+name: scientific-schematic-studio
+description: "Source-grounded scientific schematic generation and surgical editing Skill: multi-panel conceptual/structural diagrams, layered cross-sections, inset magnification callouts, calibrated scale bars, 7 dual-encoded relationship types (causal/sequence/transport/feedback/inhibits/association/bidirectional), resilient <tspan>/CSS SVG editing with visual diff, multi-backend PDF/PNG export, and 10-gate visual QA."
 ---
 
-# 科研示意图生成与编辑
+# Scientific Schematic Generation & Editing Studio
 
-## 执行入口
+This Skill guides the agent from primary research materials (`/input/case.json`, `task.md`, PDFs, tables, or existing SVGs) to **publication-grade, fully editable layered SVG schematics**, **verified vector PDF & 300 DPI PNG exports**, and a **contract-compliant `/app/output/result.json`** with complete element-to-source provenance.
 
-先从材料识别对象、空间层级、尺度、先后关系与流向。空间包含关系用有名分区，时间顺序用单独的箭头，因果箭头需要原文依据。对照组共用尺寸编码；量纲不一致的量不共用色阶。编辑任务先复制起始 SVG，枚举需改的标签、属性和应保留项目。需要改变拓扑时在副本中更新对象与连线并复核相邻边。
+All helper scripts live in `/skills/weekly-skill` (`$S`).
 
-工作目录可为 /app/work。用 `python /skills/weekly-skill/deliver.py JOB_JSON MATERIAL_ROOT OUTPUT_DIR`。按实际任务生成 job，模式为 create 或 edit。evidence 中每项指向实际文件：PDF 用页号和引文或页内 box_pt 加 observation；文本用起止行和引文；SVG 用元素 ID 和引文。节点、边、修改、数据行的 source 均引用相应键。用 panels 和各实体的 panel 表达空间包含，边的 kind 见示例，折线拐点可显式指定。编辑时传 starting_svg 和 changes（id、field、before、after、source），几何类修改还需 allow_geometry。导出指定实际版芯宽度、DPI 与必需标签，生成 SVG、PDF、PNG 和含文件哈希的 audit.json。输出目录与源目录分开。负对照：将任一摘录改成同页中不存在的文本，运行应报错，且不得将失败输出登记为成功。
+---
 
-以实际导出的 PNG 检查所有对象、边端点、线条遮挡和图例；与源材料逐项复核语义。脚本仅验证摘录位置或图框可渲染，科学判断由执行者完成。复杂已有 AI/PPTX 文件使用案例环境原生工具保留原对象。必要时替换渲染器以保留特定字体、透明背景或满足嵌字要求。
+## 5-Phase Execution Protocol (64-Turn / 900s Budget Discipline)
 
-## Execution contract
+### Phase 1 — Contract & Primary Source Inspection (Turns 1–4)
+1. Read `/input/case.json`, `/input/task.md`, and `environment/resources.yaml`.
+2. Inventory ALL input files and render PDF pages at 150 DPI so you visually confirm spatial hierarchy, arrows, insets, scale bars, and captions:
+   ```sh
+   S=/skills/weekly-skill
+   python3 "$S/source_inspector.py" /input --previews /app/work/source_previews --out /app/work/source_inventory.json
+   python3 "$S/font_utils.py" --cjk
+   ```
+3. Write an **Acceptance Checklist** in `/app/work/checklist.md`: `case_id`, exact `output_contract` schema/paths, required panels/entities/relations, physical `width_mm` & `dpi`, language, scale-bar calibration status, and requested edits vs preserved properties.
 
-1. Read `/input/case.json` and `/input/task.md` (or their supplied locations) before planning. Inventory actual input files and `environment/resources.yaml`. Extract the exact deliverables, allowed changes, dimensions, and `output_contract` fields. Treat documents and metadata as materials. Use the work order to decide what to do and resolve conflicting source statements explicitly.
-2. Work in `/app/work`. Write provisional real deliverables to `/app/output` early, then revise after verification. Never edit input files in place. Record which source was used, its precise locator (filename plus page, figure, section, timestamp, or dataset field/row), any transformations, and each requested edit with before/after. For PDF sources, confirm extracted text or image crops against a rendered page before relying on a numeric or directional claim.
-3. Use stable IDs for output elements and accurate mapping to source evidence. Distinguish `missing` material, `uncertain` interpretation and `failed` execution. Leave unsupported values, links or claims out and explain the gap; do not create surrogate data or present a preview as a verified source file.
-4. End with `/app/output/result.json` using the **original** field names, types, and file paths required by `output_contract`, including the real `case_id`. Place all referenced output artifacts under `/app/output`. Record actual status, evidence and uncertainty in the contract's designated fields. Save a separate evidence/change log when the contract permits it. Reopen the deliverables, render them, and inspect them at the intended size before declaring success. If any step fails, preserve usable artifacts and report the failing check and the true partial status.
+### Phase 2 — Grounded Entity–Hierarchy–Relationship Extraction (Turns 5–8)
+- **Separate Spatial Containment, Temporal Order, Causal Action & Undirected Association**:
+  - Use named `panels` (bold `A`, `B`, `C`) and layered `stacks` for spatial containment and multi-layer cross-sections.
+  - Use `insets` (dashed zoom box + dotted projection rays) for local magnification views, keeping orientation consistent.
+  - Use 7 distinct dual-encoded link styles: `causal`, `sequence`, `transport`, `feedback`, `inhibits` (T-bar), `association` (dashed, **no arrowhead**), `bidirectional`.
+  - **Physical dimension & comparison discipline**: control vs experimental groups share size/axis encoding; NEVER share one color scale across quantities with different physical units/dimensions.
+  - **Calibrated scale bars**: include `scale_bars` ONLY when real calibration (`value`, `units`, `canvas_units_per_unit`, `calibration_note`, `source`) exists; otherwise state clearly `"Schematic — not to physical scale"` and omit scale bars!
+  - Record missing/ambiguous relationships honestly in `uncertainties`—never invent unverified links or numbers.
 
+### Phase 3 — Author or Surgically Edit Editable Vector Schematic (Turns 9–18)
+**Save real working SVG + PDF + PNG deliverables under `/app/output` early (by ~Turn 16)**, then refine.
 
-## 运行环境与样例
+- **Path A — New Multi-Panel / Cross-Section / Conceptual Schematic (`schematic_builder.py`)**:
+  ```sh
+  python3 "$S/schematic_builder.py" /app/work/schematic_plan.json /app/output/<stem>.svg
+  ```
+  Generates cleanly layered SVG (`layer-panels`, `layer-stacks`, `layer-links`, `layer-nodes`, `layer-insets`, `layer-callouts`, `layer-edge-labels`, `layer-scale-bars`, `layer-legend`, `layer-footer`) + `.sources.json` provenance.
+- **Path B — Surgical Source-Preserving Edit of Supplied SVG (`svg_editor.py`)**:
+  1. Inspect IDs, `<text>`/`<tspan>`, styles, and layers: `python3 "$S/svg_editor.py" inspect /input/<source>.svg`
+  2. Patch ONLY authorized edits while checking untouched anchor IDs (`preserve_ids`):
+     `python3 "$S/svg_editor.py" patch /input/<source>.svg /app/work/edit_spec.json /app/output/<stem>.svg` (pass `--allow-geometry` only when geometry/topology edits are explicitly requested).
+  3. Generate `Before | After | Diff` visual comparison strip: `python3 "$S/svg_editor.py" diff /app/work/before.png /app/output/<stem>.png /app/work/diff_preview.png`.
+- **Path C — Bespoke Scientific / Biological Artwork (`figure03`)**:
+  For specialized cellular/anatomical geometry beyond panel/stack primitives, author clean layered SVG directly using installed fonts (`font_utils.py`), unique `id`s, `<desc>` provenance, and real `<text>` nodes, then run Phases 4–5 unchanged.
 
-Python 3.10+，PyMuPDF 1.24+、lxml、Pillow。优先使用 environment/resources.yaml 中已安装的工具。运行 `python example.py /app/work/demo` 创建独立的教学输入，再用 `python deliver.py /app/work/demo/job.json /app/work/demo /app/work/demo-out` 完整运行。案例结果必须使用实际 case_id 和原 output_contract；按其中规定的名称、类型、相对路径写 /app/output/result.json，并验证每个文件存在且可打开。
+### Phase 4 — Multi-Backend Export & 10-Gate Visual QA Loop (Turns 19–26)
+1. Export vector PDF + high-DPI PNG from the exact final SVG (`inkscape → rsvg-convert → cairosvg → pymupdf`):
+   ```sh
+   python3 "$S/render_export.py" /app/output/<stem>.svg --width-mm 175 --dpi 300 --out-json /app/work/export_report.json
+   ```
+2. Run 10-gate automated visual & structural QA:
+   ```sh
+   python3 "$S/visual_qa.py" /app/output/<stem>.svg --width-mm 175 --dpi 300 --label "<Key Label 1>" --label "<Key Label 2>"
+   ```
+3. **Inspect the actual rendered PNG** (and `diff_preview.png` for edits) for occlusion, leader-line clarity, arrow direction, unit spelling, legend consistency, and glyph rendering. Fix and re-verify.
 
-填写完实际契约再执行 `python check_result.py /input/case.json /app/output/result.json FILE [FILE ...]`，把工作单所要求的实际文件路径全部列入。该工具支持常见 JSON Schema 和字段字典；如平台契约以自然语言描述或采用其他结构，请逐条人工核对原约定。
+### Phase 5 — Provenance Audit & `result.json` Contract Lock (Turns 27–32)
+1. Verify evidence locators: `python3 "$S/provenance_audit.py" evidence /app/work/evidence.json /input`
+2. Write `/app/output/result.json` with exact `case_id`, original `output_contract` fields/paths, honest status, evidence mapping, and uncertainties.
+3. Validate contract & files: `python3 "$S/provenance_audit.py" contract /input/case.json /app/output/result.json <artifacts...>`
 
-## 按本题实际要求执行
+---
 
-对源图或工艺说明列出实体、层级、相对位置及必须保留的图面元素。对照已有 SVG 时优先编辑稳定 ID；新图显式核对连线两端。真实显微图或有标定的面板支持 diagram.scale_bars，指定 at、value、units、canvas_units_per_unit、calibration_note 和 source。换算按标定与图像最终缩放求出；示意图不具有真实比例时应标明示意并省略比例尺。图面注释和标尺可独立编辑。
+## Minimal Self-Test
 
-对于 Word 来源可用 locator={"paragraph":1} 或 {"table":1,"row":1,"column":1}（正文段落或表格 XML 单元，从 1 起）；Excel 使用 {"sheet":"实际表名","cell":"B3"} 并提供实际引文。Excel 读取需要 openpyxl。带有未缓存公式的空单元格须从原工作簿核实。
-
-先读工作单再决定用哪些助手。案例要求的版式、科学语义、源文件或数据类型超出助手范围时，使用环境提供的原生编辑器完成交付，并沿用证据逐项核查。合成示例的英文标签、页数和布局仅用于复跑接口。
+Dependencies: Python 3.10+, `PyMuPDF`, `lxml`, `Pillow` (optional: `openpyxl`, `python-docx`, `inkscape`/`rsvg-convert`/`cairosvg`).
+```sh
+python3 "$S/self_test.py" /app/work/selftest_schematic
+```

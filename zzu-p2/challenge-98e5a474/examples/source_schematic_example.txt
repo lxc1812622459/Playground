@@ -1,0 +1,4 @@
+[SYNTHETIC DEMO SCHEMATIC MATERIAL — NOT A FORMAL BENCHMARK CASE]
+1. Panel A shows a 4-layer perovskite solar cell cross-section: Ag Electrode (100 nm), Spiro-OMeTAD HTL (180 nm), Perovskite Absorber (450 nm), and SnO2 ETL / ITO Glass (35 nm).
+2. Scale calibration for Panel A cross-section: 100 nm corresponds to 24 canvas px (0.24 px/nm) based on cross-sectional SEM reference.
+3. Panel B zooms into the HTL/Perovskite interface: incident photons excite e-/h+ pairs in Perovskite, holes transport upward to HTL, electrons transport downward to ETL, while interfacial passivation suppresses non-radiative recombination (inhibition T-bar); grain-boundary defect density exhibits an undirected association with hysteresis.

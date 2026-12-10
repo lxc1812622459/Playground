@@ -1,0 +1,49 @@
+{
+  "title": "Demo Perovskite Device Cross-Section & Interfacial Charge-Transfer Schematic",
+  "subtitle": "Multi-panel composite with calibrated cross-section stack, inset magnification, callouts & dual-encoded links",
+  "size": [1160, 660],
+  "panels": [
+    {"id": "stack_panel", "letter": "A", "label": "Device Cross-Section Architecture", "box": [24, 74, 470, 506], "source": "source_schematic_example.txt:L2"},
+    {"id": "zoom_panel", "letter": "B", "label": "Magnified HTL / Perovskite Interface", "box": [540, 74, 596, 506], "source": "source_schematic_example.txt:L4"}
+  ],
+  "stacks": [
+    {
+      "id": "psc",
+      "x": 66,
+      "y": 145,
+      "width": 250,
+      "source": "source_schematic_example.txt:L2",
+      "layers": [
+        {"id": "ag", "label": "Ag Electrode", "thickness": "100 nm", "height": 54, "fill": "#E5E8EC", "source": "source_schematic_example.txt:L2"},
+        {"id": "htl", "label": "Spiro-OMeTAD (HTL)", "thickness": "180 nm", "height": 74, "fill": "#D6EAF8", "source": "source_schematic_example.txt:L2"},
+        {"id": "pvk", "label": "Perovskite Absorber", "thickness": "450 nm", "height": 136, "fill": "#FCE8D5", "source": "source_schematic_example.txt:L2"},
+        {"id": "etl", "label": "SnO2 ETL / ITO Glass", "thickness": "35 nm", "height": 64, "fill": "#D5F5E3", "source": "source_schematic_example.txt:L2"}
+      ]
+    }
+  ],
+  "insets": [
+    {"id": "interface", "source_box": [228, 250, 96, 62], "target_box": [540, 128, 596, 400], "source": "source_schematic_example.txt:L4"}
+  ],
+  "callouts": [
+    {"id": "c1", "target": [190, 273], "label_at": [356, 495], "text": "Passivated interface", "source": "source_schematic_example.txt:L4"}
+  ],
+  "scale_bars": [
+    {"at": [70, 526], "value": 200, "units": "nm", "canvas_units_per_unit": 0.24, "calibration_note": "SEM cross-section reference: 100 nm = 24 px", "source": "source_schematic_example.txt:L3"}
+  ],
+  "nodes": [
+    {"id": "hv", "label": "Incident Photons (hν)", "shape": "pill", "theme": "accent", "box": [586, 138, 178, 46], "source": "source_schematic_example.txt:L4"},
+    {"id": "pairs", "label": "e⁻ / h⁺ Generation\n(Perovskite)", "theme": "primary", "box": [580, 252, 190, 64], "source": "source_schematic_example.txt:L4"},
+    {"id": "htl_n", "label": "Hole Extraction\n(Spiro-OMeTAD HTL)", "theme": "primary", "box": [870, 146, 210, 60], "source": "source_schematic_example.txt:L4"},
+    {"id": "etl_n", "label": "Electron Extraction\n(SnO2 ETL)", "theme": "secondary", "box": [870, 266, 210, 60], "source": "source_schematic_example.txt:L4"},
+    {"id": "passiv", "label": "Interfacial Passivation", "theme": "highlight", "box": [580, 412, 190, 54], "source": "source_schematic_example.txt:L4"},
+    {"id": "recomb", "label": "Non-Radiative\nRecombination", "theme": "control", "box": [870, 384, 210, 56], "source": "source_schematic_example.txt:L4"},
+    {"id": "hyst", "label": "J–V Hysteresis", "shape": "pill", "theme": "neutral", "box": [895, 488, 160, 44], "source": "source_schematic_example.txt:L4"}
+  ],
+  "links": [
+    {"id": "l1", "from": "hv", "to": "pairs", "kind": "causal", "label": "Excitation", "source": "source_schematic_example.txt:L4"},
+    {"id": "l2", "from": "pairs", "to": "htl_n", "kind": "transport", "from_side": "right", "to_side": "left", "label": "h⁺", "source": "source_schematic_example.txt:L4"},
+    {"id": "l3", "from": "pairs", "to": "etl_n", "kind": "transport", "from_side": "right", "to_side": "left", "label": "e⁻", "source": "source_schematic_example.txt:L4"},
+    {"id": "l4", "from": "passiv", "to": "recomb", "kind": "inhibits", "from_side": "right", "to_side": "left", "label": "Suppresses", "source": "source_schematic_example.txt:L4"},
+    {"id": "l5", "from": "recomb", "to": "hyst", "kind": "association", "label": "Defect link", "source": "source_schematic_example.txt:L4"}
+  ]
+}
