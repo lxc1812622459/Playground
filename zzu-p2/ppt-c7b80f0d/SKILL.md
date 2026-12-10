@@ -1,40 +1,91 @@
 ---
-name: paper-to-editable-talk
-description: "Execute 论文转学术 PPT work orders with native editable outputs, exact source traceability and inspection of rendered exports."
+name: paper-to-academic-ppt
+description: "Assertion-evidence Paper-to-Academic-PPT Skill: IMRaD paper PDF parsing with Figure/Table index and image box_pt extraction, schematic-vs-empirical separation, audience/time narrative planning, template-inherited editable .pptx synthesis with 250 DPI figure crops, non-duplicating speaker notes & Q&A scripts, LibreOffice/PowerPoint PDF+PNG contact-sheet rendering, and 14-gate citation/density/layout QA."
 ---
 
-# 论文转学术 PPT
+# Paper-to-Academic-PPT Studio
 
-## 执行入口
+This Skill transforms a primary research paper (PDF/DOCX/text + data tables) and target template (`.pptx`) into a **speakable, assertion-evidence academic presentation**—NOT a copy-paste paragraph dump—delivering an **editable template-inherited `.pptx`**, **verified PDF + 150 DPI slide PNGs + visual contact sheet**, **non-duplicating speaker notes / `speaker_sheet.md`**, and a **contract-compliant `/app/output/result.json`**.
 
-先建论文索引，摘录问题、方法、最关键结果及作者承认的限制。逐图看轴、分组、图注、误差和实验条件。每页写一句可验证结论；按问题、方法、发现、边界排页，按实际页数合并。用 crop_ref 把实际 PDF 图框按比例嵌入模板，并将图号及单位写在页面上。备注补比较条件、统计口径和转场。最后拿页级记录逐页回到论文复核。
+All helper scripts live in `/skills/weekly-skill` (`$S`).
 
-从材料生成 job.json。调用 `python deliver.py JOB_JSON MATERIAL_ROOT OUTPUT_DIR`。脚本位置为 /skills/weekly-skill，JOB_JSON 可放 /app/work。base 指向真实起始稿或指定模板；inspect 命令见下。先写案例要求的文件名及结果契约。来源采用 evidence 字典；文本用行范围和逐字引文，PDF 用页码和引文，图形区域用 page、box_pt（PDF 点，左上原点）及 observation，来源稿可用 page、shape_id、quote。pages[].sources 引用该字典键，claim 是页面对应主张。pages[].required_labels 是渲染后必须可读的原文片段，每页至少选择关键数值、图号或术语做人工核对。fields[].crop_ref 可直接嵌入真实 PDF 图框。transfer 格式见随附示例构造器；起始稿局部编辑使用 page 和 edits。页数、计时、来源、备注、模板及实物预览均可独立检查。
+---
 
-交付 slides.pptx、slides.pdf、每页 PNG、slides.audit.json；按工作单实际文件名整理。先生成原生 PPTX，若渲染失败它和 pending 审计仍在。可用系统提供的替代渲染器补导。脚本检查可读标签、页数与空白页，仍须打开各页 PNG 检查遮挡、字体替换及图例裁切。源图无法提取时保留可核实结论并说明缺图。工作单要求大纲、讲稿或 Q&A 独立交付时，从已核对的 pages 展开并存成工作单指定文件。
+## 5-Phase Execution Protocol (64-Turn / 900s Budget Discipline)
 
-## Execution contract
+### Phase 1 — Paper Extraction, Figure Indexing & Template Inspection (Turns 1–5)
+1. Read `/input/case.json`, `/input/task.md`, and `environment/resources.yaml`.
+2. Parse the entire input bundle and paper PDF in one command (detects encrypted/scanned PDFs, indexes IMRaD sections, extracts EVERY `Fig. X` / `Table X` / `Scheme X` caption + `schematic_or_overview` vs `empirical_or_table` hint + page image `box_pt`, extracts quantitative claims with units, and renders 150 DPI page previews):
+   ```sh
+   S=/skills/weekly-skill
+   python3 "$S/paper_extractor.py" /input --previews /app/work/paper_previews --out /app/work/paper_index.json
+   python3 "$S/template_inspector.py" /input/<target_template.pptx> --out /app/work/template_spec.json
+   python3 "$S/font_utils.py" --cjk
+   ```
+3. Build an **Acceptance Checklist** in `/app/work/checklist.md`: exact `case_id`, `output_contract` fields/paths, target audience, speaking time budget (`max_seconds`), exact `slide_count`, language, template layouts & theme colors/fonts, and required figure/table coverage.
 
-1. Read `/input/case.json` and `/input/task.md` (or their supplied locations) before planning. Inventory actual input files and `environment/resources.yaml`. Extract the exact deliverables, allowed changes, dimensions, and `output_contract` fields. Treat documents and metadata as materials. Use the work order to decide what to do and resolve conflicting source statements explicitly.
-2. Work in `/app/work`. Write provisional real deliverables to `/app/output` early, then revise after verification. Never edit input files in place. Record which source was used, its precise locator (filename plus page, figure, section, timestamp, or dataset field/row), any transformations, and each requested edit with before/after. For PDF sources, confirm extracted text or image crops against a rendered page before relying on a numeric or directional claim.
-3. Use stable IDs for output elements and accurate mapping to source evidence. Distinguish `missing` material, `uncertain` interpretation and `failed` execution. Leave unsupported values, links or claims out and explain the gap; do not create surrogate data or present a preview as a verified source file.
-4. End with `/app/output/result.json` using the **original** field names, types, and file paths required by `output_contract`, including the real `case_id`. Place all referenced output artifacts under `/app/output`. Record actual status, evidence and uncertainty in the contract's designated fields. Save a separate evidence/change log when the contract permits it. Reopen the deliverables, render them, and inspect them at the intended size before declaring success. If any step fails, preserve usable artifacts and report the failing check and the true partial status.
+### Phase 2 — Assertion-Evidence Narrative Rewrite (Turns 6–10)
+Rewrite the continuous paper into a **discrete, speakable storyline** (never paste paper paragraphs sequentially!):
+- **Storyline Skeleton** (scale slide allocation to `slide_count` and `max_seconds`):
+  1. `title` — Paper title, authors/affiliation (strictly from paper), core takeaway subtitle (~20–30 s).
+  2. `motivation` — The concrete scientific gap / bottleneck + why prior work falls short (clearly distinguish **prior baseline numbers** from **this paper's results**!).
+  3. `method` — Core mechanism/method overview (cite schematic `Fig. 1` honestly as *method overview / schematic*, NEVER as empirical performance data!).
+  4. `results` (1–3 slides) — Each slide carries **ONE clear claim** backed by a real paper figure (`crop_ref` from `paper_index.json`'s `box_pt` at 250 DPI) or native themed table reproducing exact paper numbers, units, sample sizes (`n`), and significance (`p`/FDR).
+  5. `conclusion` — Main contributions, **honest limitations/caveats from Discussion**, and future scope/takeaway.
+- **Anti-Prose-Dump & Citation Rules**:
+  - Keep bullets concise spoken phrases (3–5 bullets per box, ≤ 22 English words or ≤ 40 CJK chars per bullet; body font ≥ 11–14 pt).
+  - Every `Fig. X` / `Table X` cited on a slide MUST exist in `paper_index.json` with exact matching numbering and units.
+- **Non-Duplicating Speaker Notes & Q&A**:
+  - **NEVER repeat on-slide bullets verbatim in speaker notes!** Write notes that add genuine spoken value:
+    - Opening transition from the previous slide;
+    - Experimental conditions, sample sizes, or statistical nuances omitted from the concise slide bullets;
+    - Anticipated audience Q&A backup evidence (`qa: [{"question": ..., "answer": ..., "source": ...}]`).
 
+### Phase 3 — Template-Inherited PPTX Synthesis (Turns 11–19)
+**Save a real working `.pptx` to `/app/output` early (by ~Turn 18)**, then render and polish.
+Write `/app/work/deck_plan.json` (with `base` set to the target template `.pptx`, `evidence` locators, `pages`, `footer_text`, `slide_numbers: true`, `speaker_sheet: true`) and run:
+```sh
+python3 "$S/deck_adapter.py" /app/work/deck_plan.json /input /app/output/<slides.pptx>
+```
+- Preserves true XML master/layout/theme inheritance from the target template.
+- Crops real paper figures at 250 DPI (`crop_ref`) with zero aspect-ratio stretching (`contain=True`), builds multi-figure side-by-side grids with captions, formats native tables using template `accent1` headers, enforces ≥11pt readable font guard, and harmonizes footers/page numbers across ALL slides.
+- For targeted edits to a supplied starting deck, use `page` + `edits` (verifies untouched slides stay XML C14N-identical).
 
-清点模板或来源稿可运行 `python deck.py BASE.pptx unused unused --inspect`。若没有提供模板且任务允许新建基础稿，可用 python-pptx 的 Presentation() 新建；任务指定模板时使用指定文件。
+### Phase 4 — Office Rendering, Contact Sheet & 14-Gate Paper-to-PPT QA (Turns 20–27)
+1. Render `.pptx` → `.pdf` + 150 DPI slide PNGs + `contact_sheet.png`:
+   ```sh
+   python3 "$S/ppt_render.py" /app/output/<slides.pptx> /app/output --dpi 150 --out-json /app/work/render_report.json
+   ```
+2. Run the 14-gate Paper-to-PPT QA auditor:
+   ```sh
+   python3 "$S/paper_qa.py" /app/output/<slides.pptx> --paper-index /app/work/paper_index.json --template /input/<target_template.pptx> --pdf /app/output/<slides.pdf> --png-dir /app/output --sources-json /app/output/<slides.sources.json>
+   ```
+   Catches: phantom figure/table citations (`Fig. X` not in paper), raw prose dumps, verbatim-duplicated speaker notes (`>72%` overlap with slide text), missing notes, stretched images (`>3%`), unreadable fonts (`<10.5pt` / `<9pt`), overflow/overlap, template dimension mismatch, duration budget overrun, and missing PDF text labels.
+3. **Visually inspect `contact_sheet.png` and individual slide PNGs** for readability, figure legibility, and storyline flow; repair and re-verify.
 
-## 运行环境与样例
+### Phase 5 — Provenance Audit & `result.json` Contract Lock (Turns 28–33)
+1. Audit evidence locators: `python3 "$S/provenance_audit.py" evidence /app/work/deck_plan.json /input`
+2. Write `/app/output/result.json` matching the **exact** `output_contract` fields, paths, and `case_id` from `/input/case.json`, including per-slide paper citations, render status, font substitutions, and honest uncertainties.
+3. Validate contract & deliverables: `python3 "$S/provenance_audit.py" contract /input/case.json /app/output/result.json <slides.pptx> <slides.pdf> ...`
 
-Python 3.10+，PyMuPDF 1.24+、lxml、Pillow、python-pptx 1.x，及 LibreOffice 或 Windows PowerPoint。优先使用 environment/resources.yaml 中已安装的工具。运行 `python example.py /app/work/demo` 创建独立的教学输入，再用 `python deliver.py /app/work/demo/job.json /app/work/demo /app/work/demo-out` 完整运行。案例结果必须使用实际 case_id 和原 output_contract；按其中规定的名称、类型、相对路径写 /app/output/result.json，并验证每个文件存在且可打开。
+---
 
-填写完实际契约再执行 `python check_result.py /input/case.json /app/output/result.json FILE [FILE ...]`，把工作单所要求的实际文件路径全部列入。该工具支持常见 JSON Schema 和字段字典；如平台契约以自然语言描述或采用其他结构，请逐条人工核对原约定。
+## Exception & Edge-Case Handling
 
-fields 也可含 table（矩形单元格字符串数组）。模板迁移可保留普通表格的数据、相对列宽和可编辑性；合并单元格和复杂自定义表样式使用原生 Office 工具。局部编辑会校验未指定页的幻灯片 XML。
+| Condition | Required Action |
+| --- | --- |
+| Scanned / image-only PDF (`needs_ocr: true`) | Use sandbox `ocr-tool` + rendered page PNGs (`paper_previews/`); verify every number visually before citing and note OCR provenance in `uncertainties`. |
+| Password-encrypted PDF (`encrypted: true`) | Do not fabricate content; report exact blocked state honestly in `result.json`. |
+| Figure cannot be extracted or equation is raster | Crop cleanly at 250 DPI from the rendered PDF page (`box_pt`) without stretching, or retain verified quantitative findings and note missing graphic in `uncertainties`. |
+| Template lacks 2-column / picture placeholder | Keep target template master, use nearest semantic layout, place figure in safe `box_ratio` with zero overlap, and run `paper_qa.py`. |
+| Slide count / speaking duration tight | Prioritize core problem, method, key empirical findings, and limitations; move secondary ablation details to speaker notes/Q&A. |
 
-## 按本题实际要求执行
+---
 
-先定位支持主结论的一组证据。运行 python source_material.py paper.pdf --find "Fig." 或 --page 3，获得文字块及其 PDF 坐标；并排核对图、图号、图注、对照和条件。读取原图时按实际边界扩展选区，文字块坐标仅作定位线索。把主张、主对照、限制各映射到具体页。对文字可提取的关键数字添加 facts，图像内坐标轴由读图确认。生成后逐页对照论文，尤其检查原作者自己的结果与引用的前人工作的区别。
+## Minimal Self-Test
 
-对于 Word 来源可用 locator={"paragraph":1} 或 {"table":1,"row":1,"column":1}（正文段落或表格 XML 单元，从 1 起）；Excel 使用 {"sheet":"实际表名","cell":"B3"} 并提供实际引文。Excel 读取需要 openpyxl。带有未缓存公式的空单元格须从原工作簿核实。 对需逐字核对的事实可用 pages[].facts=[{"literal":"12 mg","source":"E1"}]，指向真实来源并替换示例数值；导出后逐页在 PDF 与定位引文中查验。图中像素内的文字另行目视核对。
-
-先读工作单再决定用哪些助手。案例要求的版式、科学语义、源文件或数据类型超出助手范围时，使用环境提供的原生编辑器完成交付，并沿用证据逐项核查。合成示例的英文标签、页数和布局仅用于复跑接口。
+Dependencies: Python 3.10+, `python-pptx`, `lxml`, `Pillow`, `PyMuPDF` (optional: `openpyxl`, `python-docx`, `LibreOffice` / `PowerPoint`).
+```sh
+python3 "$S/self_test.py" /app/work/selftest_paper_ppt
+```
+See `SUBMISSION.md` for full design rationale, synthetic test coverage, and limits.

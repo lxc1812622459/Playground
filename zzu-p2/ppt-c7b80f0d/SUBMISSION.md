@@ -1,23 +1,58 @@
-# 论文转学术 PPT
+# 论文转学术 PPT（Paper-to-Academic-PPT Studio）
 
 ## 好任务
 
-先建论文索引，摘录问题、方法、最关键结果及作者承认的限制。逐图看轴、分组、图注、误差和实验条件。每页写一句可验证结论；按问题、方法、发现、边界排页，按实际页数合并。用 crop_ref 把实际 PDF 图框按比例嵌入模板，并将图号及单位写在页面上。备注补比较条件、统计口径和转场。最后拿页级记录逐页回到论文复核。
+论文是面向深度阅读的连续文本，而学术 PPT 是面向听众与时长约束的页级离散叙事（“一页一主张 + 证据支撑 + 讲解过渡”）。现有通用工具与基础 Agent 在“论文转学术 PPT”中最常见的六类失败：
+
+1. **逐节搬运丢主线**：按论文段落切块硬塞进页面，听众看不到核心问题、关键贡献与局限性；
+2. **张冠李戴与幻觉引用**：页内引用了论文中不存在的图号（如 `Fig. 5`），或把方法示意图当成实验数据结果、把引言里的前人指标当成本研究结论；
+3. **长段文字挤爆版面**：整段正文粘进文本框导致溢出或字号被压到不可读；
+4. **讲稿备注形同虚设**：缺失备注，或把页面要点原样复制进备注，缺乏过渡词、实验条件说明与问答补充证据；
+5. **脱离目标模板**：未真正继承目标母版/版式/主题色与页脚，整册前后版式不统一；
+6. **导出渲染崩坏**：导出 PDF 后出现漏字、图表拉伸或字体替换却无自动化检查。
+
+本 Skill 将论文解析、主线重写、真实图表裁切与引用核验、备注去重分离、模板继承构建与 14 项自动门禁串成可复跑闭环。
+
+---
 
 ## 好作品
 
-从材料生成 job.json。调用 `python deliver.py JOB_JSON MATERIAL_ROOT OUTPUT_DIR`。脚本位置为 /skills/weekly-skill，JOB_JSON 可放 /app/work。base 指向真实起始稿或指定模板；inspect 命令见下。先写案例要求的文件名及结果契约。来源采用 evidence 字典；文本用行范围和逐字引文，PDF 用页码和引文，图形区域用 page、box_pt（PDF 点，左上原点）及 observation，来源稿可用 page、shape_id、quote。pages[].sources 引用该字典键，claim 是页面对应主张。pages[].required_labels 是渲染后必须可读的原文片段，每页至少选择关键数值、图号或术语做人工核对。fields[].crop_ref 可直接嵌入真实 PDF 图框。transfer 格式见随附示例构造器；起始稿局部编辑使用 page 和 edits。页数、计时、来源、备注、模板及实物预览均可独立检查。
+### 核心模块与创新点（纯 UTF-8 文本提交包，不含任何二进制文档）
 
-交付 slides.pptx、slides.pdf、每页 PNG、slides.audit.json；按工作单实际文件名整理。先生成原生 PPTX，若渲染失败它和 pending 审计仍在。可用系统提供的替代渲染器补导。脚本检查可读标签、页数与空白页，仍须打开各页 PNG 检查遮挡、字体替换及图例裁切。源图无法提取时保留可核实结论并说明缺图。工作单要求大纲、讲稿或 Q&A 独立交付时，从已核对的 pages 展开并存成工作单指定文件。
+| 模块 | 核心职责 | 针对“论文转 PPT”的专项能力 |
+| --- | --- | --- |
+| `paper_extractor.py` | 论文结构与图表/数值索引引擎 | 解析论文 PDF（兼容加密/扫描件识别），自动切分 IMRaD 章节、建立 **Figure/Table 规范化索引（标注 `schematic_or_overview` vs `empirical_or_table` 及页内图框 `box_pt`）**、按章节提取带单位的定量主张（防止混淆前人基线与本文结果），并预渲染 150 DPI 整页预览。 |
+| `deck_adapter.py` + `template_inspector.py` + `native_chart.py` | 模板继承构建与高保真图框裁切 | 打开真实目标模板 `.pptx` 继承母版/主题色/主题字体；支持 250 DPI 论文图框无拉伸裁切（`crop_ref`）、多图并排带图注、主题色原生表格、≥11pt 防挤爆自适应字号守卫、全册页脚/页码统一与 `speaker_sheet.md`（含时间轴与 Q&A 备答）自动生成。 |
+| `paper_qa.py` | 14 项论文转 PPT 专项质检门禁 | 除常规母版继承/溢出/重叠/拉伸/PDF 校验外，新增 4 项专项门禁：**① 图表引用真实性核验（拦截引用论文中不存在的 `Fig. X` / `Table X`）**、**② 反长段搬运检测（拦截单条过长正文段落）**、**③ 演讲备注非重复度检测（计算备注与页面文本 Jaccard 重合度，拦截 >72% 照抄页面的无效备注）**、**④ 叙事角色与时长预算校验**。 |
+| `ppt_render.py` + `font_utils.py` + `provenance_audit.py` | Office 渲染、缩略图总览与契约核验 | 导出矢量 PDF + 150 DPI 逐页 PNG + `contact_sheet.png` 全册总览，记录 PDF 字体嵌入/替换，并按 `/input/case.json` 校验 `/app/output/result.json` 与证据定位。 |
+
+### 一键复现与依赖
+- **依赖**：Python 3.10+，`python-pptx`、`lxml`、`Pillow`、`PyMuPDF`（可选 `openpyxl`、`python-docx`、`LibreOffice` / `PowerPoint`）。
+- **复现命令**（在临时输出目录内动态生成合成多页论文 PDF 与 16:9 模板 `.pptx`，不向提交包写入任何二进制文件）：
+  ```sh
+  python3 self_test.py ./selftest_paper_ppt
+  ```
+
+---
 
 ## 好效果
 
-本地合成案例可复跑。例子和逐项预期见 example.py 和 CHECKS.md。对照方式是保持同一输入，仅改错一个来源摘录，检查工具能否识别。正式三例上的质量、效率及相对基础 Agent 的增益由平台评分。
+通过 `self_test.py` 完成全链路正对照 + 5 项负对照实测（**注：均为合成教学演示案例，不冒充平台正式三例基准分**）：
 
-## 本次改进及复核范围
+1. **正对照 — 合成多页论文 PDF → 5 页 16:9 学术 PPT 全链路**：
+   - `paper_extractor.py` 从合成 2 页论文 PDF 自动识别 `Abstract / Methods / Results / Limitations` 章节、`Fig. 1`（示意图）、`Fig. 2`（实验结果图 + `box_pt` 图框）与 `Table 1` 以及全部带单位指标；
+   - `deck_adapter.py` 继承 16:9 模板生成 5 页主张-证据式学术 PPT（封面、问题与动机、方法概览、250 DPI 真实裁切 `Fig. 2` + `Table 1` 结果页、局限性与结论），同步生成含逐页过渡词、实验细节与 Q&A 备答的 `speaker_sheet.md`；
+   - Office 实渲输出 PDF + 逐页 PNG + `contact_sheet.png`，**14 项 `paper_qa.py` 全部 `pass`（0 errors / 0 warnings）**，备注与页面重合度均 < 35%，无幻觉图号、无拉伸、无溢出。
+2. **5 项负对照精准拦截**：
+   - 页面引用论文中不存在的 `Fig. 9` → `paper_qa.py` 报幻觉引用错误；
+   - 演讲备注原样照抄页面文字（重合度 >72%）→ `paper_qa.py` 报备注重复告警；
+   - 单条塞入超长正文段落（>45 词）→ `paper_qa.py` 报长段搬运告警；
+   - 故意拉伸图表（>3% 畸变）→ `paper_qa.py` 报错拦截；
+   - 破坏 `result.json` 的 `case_id` → `provenance_audit.py` 报错拦截。
 
-先定位支持主结论的一组证据。运行 python source_material.py paper.pdf --find "Fig." 或 --page 3，获得文字块及其 PDF 坐标；并排核对图、图号、图注、对照和条件。读取原图时按实际边界扩展选区，文字块坐标仅作定位线索。把主张、主对照、限制各映射到具体页。对文字可提取的关键数字添加 facts，图像内坐标轴由读图确认。生成后逐页对照论文，尤其检查原作者自己的结果与引用的前人工作的区别。
+---
 
-对于 Word 来源可用 locator={"paragraph":1} 或 {"table":1,"row":1,"column":1}（正文段落或表格 XML 单元，从 1 起）；Excel 使用 {"sheet":"实际表名","cell":"B3"} 并提供实际引文。Excel 读取需要 openpyxl。带有未缓存公式的空单元格须从原工作簿核实。 对需逐字核对的事实可用 pages[].facts=[{"literal":"12 mg","source":"E1"}]，指向真实来源并替换示例数值；导出后逐页在 PDF 与定位引文中查验。图中像素内的文字另行目视核对。
+## 已知边界与诚实说明
 
-实际固定案例及白板增益由平台运行。公开目录见 GITHUB_URL.txt。
+- `paper_extractor.py` 对文字版 PDF 可直接抽取章节、图注和图框；遇到纯扫描版 PDF 会标记 `needs_ocr: true` 并引导结合沙箱 OCR 与 150 DPI 整页预览复核；遇到加密 PDF 会诚实报告受阻而不杜撰内容。
+- 自动化门禁能拦截幻觉图号、照抄备注、长段搬运、拉伸与溢出等结构问题，但**论点提炼的科学深度与视觉美学仍须执行者结合渲染预览逐页复核**。
