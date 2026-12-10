@@ -1,0 +1,50 @@
+{
+  "aspect_preset": "nature_ga",
+  "title": "Z-Scheme TiO2/g-C3N4 Heterojunction for Visible-Light Antibiotic Degradation",
+  "subtitle": "Synthetic Graphical Abstract Demo · Problem → Mechanism → Quantitative Results → Core Takeaway",
+  "takeaway": "Takeaway: Interfacial Z-scheme charge transfer boosts visible-light removal to 94.2% (3.4× rate) with 89.5% 5-cycle retention.",
+  "stages": [
+    {
+      "id": "problem",
+      "label": "Bottleneck & Challenge",
+      "source": "source_ga_example.txt:L2",
+      "kpis": [
+        {"value": "3.2 eV", "label": "Pristine TiO2 Bandgap", "source": "source_ga_example.txt:L2"}
+      ],
+      "steps": [
+        {"id": "p1", "label": "UV-Only Absorption", "detail": "Poor visible-light harvesting in solar spectrum", "source": "source_ga_example.txt:L2"},
+        {"id": "p2", "label": "Fast e⁻/h⁺ Recombination", "detail": "Caps 60-min removal at only 42.0%", "source": "source_ga_example.txt:L2"}
+      ]
+    },
+    {
+      "id": "method",
+      "label": "Z-Scheme Engineering",
+      "source": "source_ga_example.txt:L3",
+      "steps": [
+        {"id": "m1", "label": "10 wt% g-C3N4 / TiO2", "detail": "Thermal coupling via 520 °C calcination", "source": "source_ga_example.txt:L3"},
+        {"id": "m2", "label": "Interfacial Z-Scheme Junction", "detail": "Suppresses charge recombination under visible light", "source": "source_ga_example.txt:L3"},
+        {"id": "m3", "label": "Sustained Redox Potential", "detail": "Generates active radicals for tetracycline cleavage", "source": "source_ga_example.txt:L3"}
+      ]
+    },
+    {
+      "id": "results",
+      "label": "Key Empirical Performance",
+      "source": "source_ga_example.txt:L4",
+      "kpis": [
+        {"value": "94.2%", "label": "60-min Removal", "source": "source_ga_example.txt:L4"},
+        {"value": "3.4×", "label": "Rate Gain (p<0.001)", "source": "source_ga_example.txt:L4"}
+      ],
+      "mini_chart": {
+        "id": "removal",
+        "title": "60-min Removal Efficiency (n = 3)",
+        "unit": "%",
+        "source": "source_ga_example.txt:L2-L4",
+        "bars": [
+          {"label": "Pristine TiO2", "value": 42.0},
+          {"label": "5-Cycle Reuse", "value": 89.5},
+          {"label": "10% Z-Scheme", "value": 94.2, "highlight": true}
+        ]
+      }
+    }
+  ]
+}

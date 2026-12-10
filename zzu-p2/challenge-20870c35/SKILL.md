@@ -1,40 +1,73 @@
 ---
-name: audience-timed-academic-talk
-description: "Execute 学术汇报内容组织 work orders with native editable outputs, exact source traceability and inspection of rendered exports."
+name: academic-talk-organizer-studio
+description: "Audience- and duration-calibrated academic presentation content organization Skill: goal/audience pacing calibration, assertion-evidence storyline design, auditable kept-vs-omitted selection rationale, evidence-strength tagging, 4-category Q&A defense matrix with backup slides, template-inherited editable .pptx synthesis, Office PDF+PNG rendering, and 12-gate QA."
 ---
 
-# 学术汇报内容组织
+# Audience- & Duration-Calibrated Academic Talk Organizer
 
-## 执行入口
+This Skill organizes primary research materials into a **target-audience-calibrated, time-budgeted academic presentation** with **auditable editorial selection rationale**, **explicit evidence-strength tags**, **a 4-category Q&A defense pack + backup slides**, **template-inherited editable `.pptx`**, **PDF + 150 DPI PNG previews**, and a **contract-compliant `/app/output/result.json`**.
 
-先写听众、要回答的问题、时间和页面上限。组会保留对照与替代解释，跨学科听众先用例子界定术语，答辩留出与主要质疑相配的证据。每页列结论、证据、预计秒数以及通往下一页的问题；备注给可直接说出口的解释。用 qa 写真实可能遇到的问题、简短答复及证据键。总时长按各页秒数求和；超时先删重复铺垫，保留关键证据与限制。
+All helper scripts live in `/skills/weekly-skill` (`$S`).
 
-从材料生成 job.json。调用 `python deliver.py JOB_JSON MATERIAL_ROOT OUTPUT_DIR`。脚本位置为 /skills/weekly-skill，JOB_JSON 可放 /app/work。base 指向真实起始稿或指定模板；inspect 命令见下。先写案例要求的文件名及结果契约。来源采用 evidence 字典；文本用行范围和逐字引文，PDF 用页码和引文，图形区域用 page、box_pt（PDF 点，左上原点）及 observation，来源稿可用 page、shape_id、quote。pages[].sources 引用该字典键，claim 是页面对应主张。pages[].required_labels 是渲染后必须可读的原文片段，每页至少选择关键数值、图号或术语做人工核对。fields[].crop_ref 可直接嵌入真实 PDF 图框。transfer 格式见随附示例构造器；起始稿局部编辑使用 page 和 edits。页数、计时、来源、备注、模板及实物预览均可独立检查。
+---
 
-交付 slides.pptx、slides.pdf、每页 PNG、slides.audit.json；按工作单实际文件名整理。先生成原生 PPTX，若渲染失败它和 pending 审计仍在。可用系统提供的替代渲染器补导。脚本检查可读标签、页数与空白页，仍须打开各页 PNG 检查遮挡、字体替换及图例裁切。源图无法提取时保留可核实结论并说明缺图。工作单要求大纲、讲稿或 Q&A 独立交付时，从已核对的 pages 展开并存成工作单指定文件。
+## 5-Phase Execution Protocol (64-Turn / 900s Budget Discipline)
 
-## Execution contract
+### Phase 1 — Goal, Audience, Duration, Template & Source Inspection (Turns 1–5)
+1. Read `/input/case.json`, `/input/task.md`, and `environment/resources.yaml`.
+2. Inventory ALL primary materials and target template in one step:
+   ```sh
+   S=/skills/weekly-skill
+   python3 "$S/source_inspector.py" /input --previews /app/work/source_previews --out /app/work/source_inventory.json
+   python3 "$S/template_inspector.py" /input/<target_template.pptx> --out /app/work/template_spec.json
+   python3 "$S/font_utils.py" --cjk
+   ```
+3. Build an **Acceptance Checklist** in `/app/work/checklist.md`: `case_id`, exact `output_contract` fields/paths, **talk goal** (defense / conference / group meeting / grant pitch), **target audience** (`general` / `cross_disciplinary` / `domain_expert` / `committee` / `group_meeting`), **strict speaking duration (`max_seconds`)**, exact `slide_count`, and language.
 
-1. Read `/input/case.json` and `/input/task.md` (or their supplied locations) before planning. Inventory actual input files and `environment/resources.yaml`. Extract the exact deliverables, allowed changes, dimensions, and `output_contract` fields. Treat documents and metadata as materials. Use the work order to decide what to do and resolve conflicting source statements explicitly.
-2. Work in `/app/work`. Write provisional real deliverables to `/app/output` early, then revise after verification. Never edit input files in place. Record which source was used, its precise locator (filename plus page, figure, section, timestamp, or dataset field/row), any transformations, and each requested edit with before/after. For PDF sources, confirm extracted text or image crops against a rendered page before relying on a numeric or directional claim.
-3. Use stable IDs for output elements and accurate mapping to source evidence. Distinguish `missing` material, `uncertain` interpretation and `failed` execution. Leave unsupported values, links or claims out and explain the gap; do not create surrogate data or present a preview as a verified source file.
-4. End with `/app/output/result.json` using the **original** field names, types, and file paths required by `output_contract`, including the real `case_id`. Place all referenced output artifacts under `/app/output`. Record actual status, evidence and uncertainty in the contract's designated fields. Save a separate evidence/change log when the contract permits it. Reopen the deliverables, render them, and inspect them at the intended size before declaring success. If any step fails, preserve usable artifacts and report the failing check and the true partial status.
+### Phase 2 — Audience-Calibrated Narrative Blueprint & Selection Log (Turns 6–10)
+Write `/app/work/talk_plan.json` and audit it BEFORE building slides:
+```sh
+python3 "$S/talk_planner.py" /app/work/talk_plan.json --out-dir /app/work
+```
+- **Audience & Time Calibration**:
+  - `general` / `cross_disciplinary`: 18–35% Motivation/Background with jargon unpacked; focus on core insight & real-world impact.
+  - `domain_expert` / `committee` / `group_meeting`: concise background (≤22%), ≥45% Methods, Empirical Results, Controls/Ablations & Honest Limitations.
+  - Keep main slides strictly within `max_seconds`, and match speaker-notes word count to each slide's allocated seconds (~135 English words/min or ~220 CJK chars/min).
+- **Auditable Editorial Trade-offs (`selection_log`)**:
+  - Explicitly document what was **kept in main slides**, what was **omitted**, and what was **deferred to backup/appendix slides**—with primary source locators and rationale so any reviewer can audit your curation!
+- **One Verifiable Claim + Evidence Strength per Slide**:
+  - Tag every slide with `claim`, `sources`, and `evidence_strength` (`direct_empirical` | `supporting` | `preliminary` | `limitation` | `context`).
+- **4-Category Q&A Defense Matrix (`qa_bank` + optional `role: "backup"` slides)**:
+  - Anticipate reviewer/audience follow-ups across **`mechanism`**, **`data_stats`**, **`baseline_control`**, and **`limitations`**, each bound to an exact primary source locator and slide/backup reference!
 
+### Phase 3 — Template-Inherited PPTX & Talk Pack Synthesis (Turns 11–19)
+**Save real working `.pptx` + `talk_outline.md` + `qa_defense_pack.md` + `speaker_sheet.md` early (by ~Turn 18)**:
+```sh
+python3 "$S/deck_adapter.py" /app/work/talk_plan.json /input /app/output/<slides.pptx>
+python3 "$S/talk_planner.py" /app/work/talk_plan.json --out-dir /app/output
+```
+(Copy/rename only the deliverables permitted by `output_contract` under `/app/output`.)
 
-清点模板或来源稿可运行 `python deck.py BASE.pptx unused unused --inspect`。若没有提供模板且任务允许新建基础稿，可用 python-pptx 的 Presentation() 新建；任务指定模板时使用指定文件。
+### Phase 4 — Office Rendering, Contact Sheet & 12-Gate QA (Turns 20–27)
+1. Render `.pptx` → `.pdf` + 150 DPI PNGs + `contact_sheet.png`:
+   ```sh
+   python3 "$S/ppt_render.py" /app/output/<slides.pptx> /app/output --dpi 150 --out-json /app/work/render_report.json
+   ```
+2. Run 12-gate PPT QA (`ppt_qa.py`) and inspect `contact_sheet.png` + slide PNGs visually:
+   ```sh
+   python3 "$S/ppt_qa.py" /app/output/<slides.pptx> --template /input/<target_template.pptx> --pdf /app/output/<slides.pdf> --png-dir /app/output --sources-json /app/output/<slides.sources.json>
+   ```
 
-## 运行环境与样例
+### Phase 5 — Provenance Audit & `result.json` Contract Lock (Turns 28–33)
+1. Audit evidence locators: `python3 "$S/provenance_audit.py" evidence /app/work/talk_plan.json /input`
+2. Write `/app/output/result.json` matching exact `case_id` and `output_contract`, including audience/time calibration summary, selection log, Q&A pack references, and honest uncertainties.
+3. Validate contract & files: `python3 "$S/provenance_audit.py" contract /input/case.json /app/output/result.json <artifacts...>`
 
-Python 3.10+，PyMuPDF 1.24+、lxml、Pillow、python-pptx 1.x，及 LibreOffice 或 Windows PowerPoint。优先使用 environment/resources.yaml 中已安装的工具。运行 `python example.py /app/work/demo` 创建独立的教学输入，再用 `python deliver.py /app/work/demo/job.json /app/work/demo /app/work/demo-out` 完整运行。案例结果必须使用实际 case_id 和原 output_contract；按其中规定的名称、类型、相对路径写 /app/output/result.json，并验证每个文件存在且可打开。
+---
 
-填写完实际契约再执行 `python check_result.py /input/case.json /app/output/result.json FILE [FILE ...]`，把工作单所要求的实际文件路径全部列入。该工具支持常见 JSON Schema 和字段字典；如平台契约以自然语言描述或采用其他结构，请逐条人工核对原约定。
+## Minimal Self-Test
 
-fields 也可含 table（矩形单元格字符串数组）。模板迁移可保留普通表格的数据、相对列宽和可编辑性；合并单元格和复杂自定义表样式使用原生 Office 工具。局部编辑会校验未指定页的幻灯片 XML。
-
-## 按本题实际要求执行
-
-先按听众决定需要解释哪些背景术语，给每一页分配叙事任务和秒数。pages[].transition 写出下一页要回答的问题，notes 给可讲的解释，qa 中的回答须指向本页真实来源。需要讲稿时设 speaker_sheet=true，从成稿备注生成带时间段、逐页论点和原文定位的 speaker-sheet.md。先通读讲稿做一次计时，再精简超时页；案例要求留出问答时间时从报告时长扣除。
-
-对于 Word 来源可用 locator={"paragraph":1} 或 {"table":1,"row":1,"column":1}（正文段落或表格 XML 单元，从 1 起）；Excel 使用 {"sheet":"实际表名","cell":"B3"} 并提供实际引文。Excel 读取需要 openpyxl。带有未缓存公式的空单元格须从原工作簿核实。 对需逐字核对的事实可用 pages[].facts=[{"literal":"12 mg","source":"E1"}]，指向真实来源并替换示例数值；导出后逐页在 PDF 与定位引文中查验。图中像素内的文字另行目视核对。
-
-先读工作单再决定用哪些助手。案例要求的版式、科学语义、源文件或数据类型超出助手范围时，使用环境提供的原生编辑器完成交付，并沿用证据逐项核查。合成示例的英文标签、页数和布局仅用于复跑接口。
+Dependencies: Python 3.10+, `python-pptx`, `lxml`, `Pillow`, `PyMuPDF`.
+```sh
+python3 "$S/self_test.py" /app/work/selftest_talk_org
+```

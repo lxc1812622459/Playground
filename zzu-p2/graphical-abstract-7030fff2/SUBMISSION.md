@@ -1,23 +1,13 @@
-# 图形摘要
+# 制作可编辑的科研图形摘要（Graphical Abstract Studio）
 
-## 好任务
+## 1. 好任务
+图形摘要（Graphical Abstract）要求在单页画布内让读者按“问题 → 方法 → 核心定量结果 → 结论”一眼读懂整篇论文的核心贡献，同时保证图中每个实体与数字可溯源、相同输入可稳定复现、输出为可继续编辑的分层矢量源文件而非位图截图。
 
-从论文选一个能被证据支撑的结论，组织成问题、方法、观察和适用条件。优先保留一项决定结论的定量对比，写明比较对象、单位、条件、样本量与误差定义（仅在来源提供时）。支持非负同单位数据的零起点水平条。负值、置信区间、散点与多量纲数据需另画适配的原生矢量图。面板应在缩略图尺寸下保持清晰；图注陈述结果的范围。
+## 2. 好作品
+- `ga_builder.py`：专为期刊图形摘要打造的确定性分层 SVG 引擎，内置 4 套期刊画幅预设（`nature_ga` 16:9、`elsevier` 5:2、`acs_toc`、`cell_square` 1:1），采用编号视觉分栏 + 大号流向箭头 + 醒目定量 KPI 卡片 + 内嵌真实比例定量微型柱图 + 底部核心结论横幅，兼顾色盲安全与灰度印刷辨识度，同输入两次运行产出字节级完全一致的 SVG。
+- `svg_editor.py` + `render_export.py` + `visual_qa.py` + `font_utils.py` + `source_inspector.py` + `provenance_audit.py`：支持 `<tspan>`/CSS 手术式保真编辑与三联 Diff 图、多后端矢量 PDF/300 DPI PNG 导出、10 项视觉 QA 与 `output_contract` 校验。
 
-## 好作品
-
-工作目录可为 /app/work。用 `python /skills/weekly-skill/deliver.py JOB_JSON MATERIAL_ROOT OUTPUT_DIR`。按实际任务生成 job，模式为 create 或 edit。evidence 中每项指向实际文件：PDF 用页号和引文或页内 box_pt 加 observation；文本用起止行和引文；SVG 用元素 ID 和引文。节点、边、修改、数据行的 source 均引用相应键。用 panels 和各实体的 panel 表达空间包含，边的 kind 见示例，折线拐点可显式指定。编辑时传 starting_svg 和 changes（id、field、before、after、source），几何类修改还需 allow_geometry。导出指定实际版芯宽度、DPI 与必需标签，生成 SVG、PDF、PNG 和含文件哈希的 audit.json。输出目录与源目录分开。负对照：将任一摘录改成同页中不存在的文本，运行应报错，且不得将失败输出登记为成功。
-
-以实际导出的 PNG 检查所有对象、边端点、线条遮挡和图例；与源材料逐项复核语义。脚本仅验证摘录位置或图框可渲染，科学判断由执行者完成。复杂已有 AI/PPTX 文件使用案例环境原生工具保留原对象。必要时替换渲染器以保留特定字体、透明背景或满足嵌字要求。
-
-## 好效果
-
-本地合成案例可复跑。例子和逐项预期见 example.py 和 CHECKS.md。对照方式是保持同一输入，仅改错一个来源摘录，检查工具能否识别。正式三例上的质量、效率及相对基础 Agent 的增益由平台评分。
-
-## 本次改进及复核范围
-
-先将研究问题、方法、最关键的观察和有条件的结论分别写成一句，再选一个有原始证据的对比作为视觉中心。在 diagram.annotations 里放结论及局限，例如 role=conclusion、at=[35,320]、lines=[实际结论]、source=证据键。source_literals 可指定必须同时出现于原文与图面的定量短语。保留原比较组、量纲及适用条件；裁到规定尺寸后再次阅读完整单页。
-
-对于 Word 来源可用 locator={"paragraph":1} 或 {"table":1,"row":1,"column":1}（正文段落或表格 XML 单元，从 1 起）；Excel 使用 {"sheet":"实际表名","cell":"B3"} 并提供实际引文。Excel 读取需要 openpyxl。带有未缓存公式的空单元格须从原工作簿核实。
-
-实际固定案例及白板增益由平台运行。公开目录见 GITHUB_URL.txt。
+## 3. 好效果（正对照 + 确定性复现 + 5 项负对照实测）
+运行 `python3 self_test.py ./selftest_ga` 实测通过（合成示例不代表平台正式测试分）：
+- 正对照：生成 3 栏 Elsevier/Nature 风格图形摘要（含 KPI 卡片 `94.2%` / `3.4x` 与内嵌微型柱图），验证两次独立运行 SVG SHA-256 **100% 字节一致**，导出 175 mm 矢量 PDF 与 300 DPI PNG，10 项视觉 QA 全部 `pass`；手术编辑验证未改动锚点 C14N 一致并输出 Diff 图；
+- 5 项负对照全部拦截：阶段缺失来源定位、KPI 数值缺失来源定位、严格引文不符、编辑旧值不符、错误 `case_id`。

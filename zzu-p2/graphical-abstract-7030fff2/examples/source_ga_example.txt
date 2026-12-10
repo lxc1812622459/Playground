@@ -1,0 +1,5 @@
+[SYNTHETIC DEMO GA SOURCE — NOT A FORMAL BENCHMARK CASE]
+1. Problem: Conventional photocatalyst TiO2 suffers from wide bandgap (3.2 eV) and low visible-light tetracycline removal (42.0%).
+2. Method: Calcining 10 wt% g-C3N4 onto TiO2 at 520 C creates a Z-scheme heterojunction accelerating interfacial electron-hole separation.
+3. Results: Achieves 94.2% removal in 60 min (3.4x kinetic rate vs pristine TiO2, p < 0.001, n=3) and retains 89.5% across 5 cycles.
+4. Takeaway: Interfacial Z-scheme engineering enables rapid visible-light antibiotic degradation with strong multi-cycle stability.
