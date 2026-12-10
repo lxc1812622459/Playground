@@ -1,0 +1,6 @@
+[SYNTHETIC DEMO MATERIAL — NOT A FORMAL BENCHMARK CASE]
+Title: High-Selectivity Membrane Separation for Industrial CO2 Capture
+1. Research Question: Conventional amine scrubbing requires 3.6 GJ/tCO2 regeneration heat; polymeric membranes suffer from the permeability-selectivity trade-off.
+2. Method: Synthesized mixed-matrix membranes (MMM-15) with 15 wt% MOF filler at 80 °C casting temperature; tested under 0.5 MPa mixed gas (15% CO2 / 85% N2).
+3. Key Results (Table 1 & Fig. 2): MMM-15 achieves 480 Barrer CO2 permeability and 42.5 CO2/N2 selectivity (n=3 independent batches), outperforming neat polymer (210 Barrer, selectivity 28.0).
+4. Limitations & Conclusion: Long-term plasticization beyond 500 h humid operation remains to be validated; pilot module scale-up is planned next.
