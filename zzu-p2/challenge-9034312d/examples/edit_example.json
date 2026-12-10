@@ -1,0 +1,29 @@
+{
+  "allow_geometry": false,
+  "preserve_ids": ["component-T1", "component-H1"],
+  "changes": [
+    {
+      "id": "label-R1-1",
+      "field": "text",
+      "before": "Fixed-Bed Reactor (R-1)",
+      "after": "Catalytic Fixed-Bed Reactor (R-1)",
+      "source": "source_example.txt:L3"
+    },
+    {
+      "id": "diagram-title",
+      "field": "fill",
+      "before": "#0F2233",
+      "after": "#004B7C",
+      "source": "source_example.txt:L1"
+    }
+  ],
+  "additions": [
+    {
+      "id": "edit-revision-tag",
+      "tag": "text",
+      "attrs": {"x": "1136", "y": "34", "font_size": "11", "fill": "#0072B2", "text_anchor": "end", "font_weight": "bold"},
+      "text": "Rev. 2 — Source-Preserving Edit",
+      "source": "source_example.txt:L1"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+[SYNTHETIC DEMO MATERIAL — NOT A FORMAL BENCHMARK CASE]
+1. Feed Tank (T-1) supplies liquid precursor to Metering Pump (P-1) at 20 mL/min.
+2. Metering Pump (P-1) drives feed through Control Valve (V-1) into the Fixed-Bed Reactor (R-1) operating at 350 °C and 0.5 MPa.
+3. Electric Furnace (H-1) supplies thermal energy to Fixed-Bed Reactor (R-1).
+4. Inline Sensor (S-1) monitors reactor outlet temperature and sends a control signal to PLC Controller (C-1), which regulates Control Valve (V-1).
+5. Condenser & Separator (F-1) separates liquid product into Sample Collector (SC-1) and vents exhaust gas to Scrubber (W-1), while recycling unreacted gas back to Reactor (R-1).
+6. Ambient Pressure Gauge (G-1) is co-located with Fixed-Bed Reactor (R-1) (undirected structural mounting).
+7. Technical Roadmap (4 phases): Phase 1 原料预处理与表征 (01 样品制备, 02 表征基线); Phase 2 工艺构建与测试 (03 条件优化, 04 性能检测); Phase 3 质检判定 (05 达标判定, 未达标返回步骤03); Phase 4 交付归档 (06 复现验证与报告).

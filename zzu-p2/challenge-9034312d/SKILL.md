@@ -1,46 +1,123 @@
 ---
-name: source-verified-apparatus-route
-description: Read primary materials, create or edit apparatus and research workflow figures, verify evidence locations, and export editable SVG, PDF and PNG for a case-specific work order.
+name: apparatus-roadmap-studio
+description: "Source-grounded scientific apparatus, stepped workflow, and technical roadmap skill: multi-format primary material ingestion, layered editable SVG authoring or surgical source-preserving editing, obstacle-avoiding orthogonal routing, multi-backend PDF/PNG export, 10-gate automated visual QA, and output_contract provenance auditing."
 ---
 
-# 从原始材料交付装置图和技术路线图
+# Experimental Apparatus & Technical Roadmap Studio
 
-读 `/input/case.json`、实际的 `task.md` 和 `environment/resources.yaml`。记下真实 case_id、每条任务动词、指定输入和输出文件名、尺寸、版式、语言、版本及原始 output_contract。实际案例规定的格式和语言优先。先检查是否有原图、原论文、图注、项目文件和数据表。新绘、修改及导出若同时出现，逐项交付。
+This Skill guides the agent from primary scientific materials (`/input/case.json`, `task.md`, PDFs, tables, or supplied SVGs) to **publication-grade, fully editable SVG figures**, **verified vector PDF & high-DPI PNG exports**, and a **contract-compliant `/app/output/result.json`** with honest element-to-source provenance.
 
-## 先读源材料
+All helper scripts live in `/skills/weekly-skill` (referred to below as `$S`). Treat them as composable tools—not a rigid straitjacket: use `diagram_builder.py` for structured apparatus/roadmap layouts, `svg_editor.py` for surgical edits of supplied SVGs, and bespoke layered SVG (or Matplotlib with `rcParams["svg.fonttype"] = "none"`) whenever a case requires custom cross-sections, biological mechanisms (`figure03`), or statistical sub-panels, always finishing with `render_export.py`, `visual_qa.py`, and `provenance_audit.py`.
 
-在原文件中定位装置清单、接口和步骤。PDF 先提取正文和图注，再渲染对应页检查箭头方向、局部图、坐标轴和图例。图号本身不足以支持方向或因果关系。每个端口和连接记录原文件及具体位置。分开记录来源明确的事实、合理但未证实的解释和缺失材料。出现冲突时给出两处定位及采用哪项的依据。若来源只给无向关联，直接画无向线或标记方向未知。不要调用只画有向箭头的助手强制补方向。
+---
 
-逐个核对部件数量、同类部件的不同实例、上游和下游、回流和终止条件。研究路线按来源保留阶段、输入、产出、分支、合并条件及步骤编号。需要比较或局部放大时，保持原图方位，解释比例和图例。标值和单位必须回到表格或正文，不根据外形估计。只表达现有材料中适合公开呈现的内容。
+## 5-Phase Execution Protocol (64-Turn / 900s Budget Discipline)
 
-## 生成和编辑
+### Phase 1 — Contract & Primary Source Ingestion (Turns 1–4)
+1. Read `/input/case.json`, `/input/task.md` (or actual supplied paths), and `environment/resources.yaml`.
+2. Run the multi-format source inspector in one step (renders PDF pages so you can visually verify arrows, subfigures, axes, and captions rather than relying on text alone):
+   ```sh
+   S=/skills/weekly-skill
+   python3 "$S/source_inspector.py" /input --previews /app/work/source_previews --out /app/work/source_inventory.json
+   ```
+3. Build an **Acceptance Checklist** in `/app/work/checklist.md` before drawing:
+   - Exact `case_id`, all `output_contract` fields/types/paths, required filenames under `/app/output`.
+   - Required diagram scope (new apparatus / stepped workflow / technical roadmap / edit supplied SVG / biological or data-backed figure).
+   - Required physical dimensions (`width_mm`), resolution (`dpi`), language (Chinese vs English), fonts, and preserved properties.
+   - Never edit files inside `/input` in place; work in `/app/work` and write deliverables to `/app/output`.
 
-- **已有原图优先就地修改。** 把原件保存在输入目录。在工作目录记录获准修改的具体节点、原值、新值及原因。已有 SVG 的带 ID 标签、简单样式或几何修改，使用 EDIT.json 形式与命令见下。脚本从原文件生成最终图并核验改动。对需增加部件、调整路径、复杂 CSS、外链图片或其他原生格式的工作单，使用支持原格式的编辑器或 XML 操作。保留原组、局部比例、未改动节点、图注和箭头定义，核对修改清单外的图元，再做前后渲染对照。
-- **新绘时选择适合输入的表达。** 具名端口、正交连线、物料流、能量流、信号和先后关系可以使用 CREATE.json 形式。先画最重要的可验证路径，再补支路。决策节点、仪器轮廓、装置局部放大、嵌套阶段或截面图需要按来源用原生 SVG 分组绘制，选择适当形状和版式。对画布、颜色和端口安排有严格约束的案例，保留原要求，不要硬套合成示例。
-- **保存可复跑的中间表示。** 把本次实际的计划、原图定位、变更表和必要的工作脚本保存在案例允许的位置。每个 SVG ID 对应真实材料位置。不杜撰缺失的工具、来源页码、关系或评测数据。
+### Phase 2 — Grounded Scientific IR Extraction (Turns 5–8)
+Extract a structured **Entity–Port–Flow–Step–Stage–Uncertainty** inventory strictly from primary materials:
+- **Apparatus & Setup**:
+  - List every physical unit and distinguish multiple instances explicitly (e.g., `Pump-1`, `Pump-2`, `Valve V1/V2`).
+  - Record named ports (`in`, `out`, `bidirectional`, `undirected`) and exact upstream/downstream topology.
+  - Separate flow types using **dual visual encoding** (colorblind-safe color + dash pattern + arrowhead shape): `material`, `energy`, `signal`, `sequence`, `feedback`, `waste`, `undirected`, `inhibits`.
+  - Attach real operating parameters with units (`350 °C`, `20 mL/min`, `0.5 MPa`) ONLY when explicitly stated in source text/tables.
+  - For inset zooms or cross-sections, preserve original spatial orientation and state scale / "not to physical scale".
+- **Steps & Technical Roadmaps**:
+  - Group work into explicit **Phases / Swimlanes** with objectives and deliverables/milestones—never dump flat ungrouped boxes.
+  - Number steps sequentially (`01`, `02`, `2a`, `2b`) matching the text order; use **decision diamonds** (`role: "decision"`) with explicit branch conditions (`Yes`/`No` or threshold criteria), parallel fork/join paths, feedback/recycle arcs (`kind: "feedback"`), and clear termination nodes (`role: "terminal"`).
+- **Epistemic Honesty (Strict)**:
+  - Distinguish four states: `supported` (directly verified in source), `inferred_unverified`, `missing`, and `conflicting`.
+  - If the source states an association without direction, draw `kind: "undirected"` (no arrowhead)—**never invent arrowheads or missing connections**.
+  - If two source locations conflict, record both locators and state which primary source was adopted and why.
+  - If an Excel cell has an uncached formula (`None` cached value flagged by `source_inspector.py`), verify from source text or recalculate explicitly—never plot `0`.
 
-## 调用
+### Phase 3 — Author or Surgically Edit Editable Vector Artwork (Turns 9–18)
+**Save a real working draft to `/app/output` early (by ~Turn 16)** so usable deliverables exist well within the 900s budget, then polish.
 
-使用 Python 3.10+。核心绘图仅需标准库。精确 SVG 编辑使用 lxml；下述一体化交付还使用 PyMuPDF 和 Pillow。先检查运行环境已有版本。可安装环境的依赖命令为 `python3 -m pip install lxml PyMuPDF Pillow`。在离线环境中优先使用环境提供的渲染器。
+- **Path A — New Apparatus or Technical Roadmap (Structured Builder)**:
+  Write `/app/work/plan.json` and run:
+  ```sh
+  python3 "$S/diagram_builder.py" /app/work/plan.json /app/output/<stem>.svg
+  ```
+  - Supports `diagram_type: "apparatus"` (14 scientific equipment roles with vector icons: `reactor`, `tank`, `pump`, `valve`, `sensor`, `detector`, `laser`, `heater`, `cooler`, `filter`, `controller`, `mixer`, `sample`, `module`, plus `zones`, `ports`, `params`, `annotations`, `scale_note`) and `diagram_type: "roadmap"` (`phases` swimlanes, numbered `step_no` cards, `decision` diamonds, `milestone` & `terminal` nodes, automatic layout when `box` is omitted).
+  - Uses obstacle-avoiding orthogonal A* routing (`routing.py`) with parallel-lane separation, automatic CJK/Latin text wrapping, colorblind-safe Okabe-Ito palette, white halo pills on edge labels, and `<desc>` + `.sources.json` provenance on every element.
+- **Path B — Surgical Source-Preserving Edit of Existing SVG**:
+  1. Inspect IDs, `<text>`/`<tspan>`, styles, fonts, and layers:
+     ```sh
+     python3 "$S/svg_editor.py" inspect /input/<source>.svg
+     ```
+  2. Prepare `/app/work/edit_spec.json` (`changes`, optional `additions`, `remove_ids`, and `preserve_ids` listing at least 2 untouched neighbor elements to verify byte-identical preservation), then patch:
+     ```sh
+     python3 "$S/svg_editor.py" patch /input/<source>.svg /app/work/edit_spec.json /app/output/<stem>.svg
+     ```
+     Add `--allow-geometry` only when the task explicitly authorizes position/path/size edits. Handles nested `<tspan>` children and complex CSS `style="..."` safely without disturbing untouched layers, `<defs>`, or markers.
+  3. Render both before and after PNGs and create a visual diff strip:
+     ```sh
+     python3 "$S/svg_editor.py" diff /app/work/before.png /app/output/<stem>.png /app/work/diff_preview.png
+     ```
+- **Path C — Bespoke Scientific / Biological / Data-Backed Artwork (e.g., `figure03` or complex cross-sections)**:
+  When a case demands custom biological membranes/organelles, intricate optical ray paths, or statistical subplots beyond box-and-port geometry:
+  - Query installed fonts first (`python3 "$S/font_utils.py" --cjk`) so CJK and scientific symbols (`μ`, `±`, `α`, `β`, `→`, `°C`) never render as tofu boxes (`□`).
+  - Write clean layered SVG directly with semantic `<g id="layer-...">` groups, unique `id`s, `<desc>` source locators, and real `<text>` elements (for Matplotlib panels, set `plt.rcParams["svg.fonttype"] = "none"` and `plt.rcParams["pdf.fonttype"] = 42`).
 
+### Phase 4 — Multi-Backend Export & 10-Gate Visual QA Repair Loop (Turns 19–26)
+1. Export vector PDF and high-DPI PNG from the **exact same final SVG** (auto-selects best installed renderer: `inkscape` → `rsvg-convert` → `cairosvg` → `pymupdf`):
+   ```sh
+   python3 "$S/render_export.py" /app/output/<stem>.svg --width-mm 170 --dpi 300 --out-json /app/work/export_report.json
+   ```
+   (Substitute exact `width_mm`, `dpi`, and `--pdf`/`--png` paths required by the task.)
+2. Run the automated 10-gate visual & structural QA check:
+   ```sh
+   python3 "$S/visual_qa.py" /app/output/<stem>.svg --width-mm 170 --dpi 300 --label "<Key Label 1>" --label "<Key Label 2>"
+   ```
+   Checks: unique IDs, real editable `<text>`, text-vs-text overlap matrix, canvas-bounds clipping, WCAG contrast ratio, CJK/symbol font presence, PDF physical mm size & required text layer labels, non-blank PNG & outer-border clipping ink density.
+3. **Inspect the actual rendered PNG** (and `diff_preview.png` for edits) at intended viewing size. Verify scientifically: arrow directions, port alignment, unit spellings, step order, legend consistency, and visual readability. Fix any defect in the SVG/plan, re-export, and re-run `visual_qa.py`.
+
+### Phase 5 — Provenance Audit & `result.json` Contract Lock (Turns 27–32)
+1. Audit evidence locators against `/input` (advisory by default so minor PDF OCR/hyphenation differences warn rather than abort; pass `--strict` for exact quote verification):
+   ```sh
+   python3 "$S/provenance_audit.py" evidence /app/work/evidence.json /input
+   ```
+2. Write `/app/output/result.json` using the **exact original field names, types, relative paths, and `case_id`** from `/input/case.json`'s `output_contract`. Include honest `status`, source locators, edit log (for edits), export metadata, and `uncertainties`/limitations.
+3. Validate contract & every referenced deliverable file:
+   ```sh
+   python3 "$S/provenance_audit.py" contract /input/case.json /app/output/result.json <artifact1> <artifact2> ...
+   ```
+4. Reopen every referenced deliverable to confirm it is non-empty and readable before concluding.
+
+---
+
+## Exception & Edge-Case Handling
+
+| Condition | Required Action |
+| --- | --- |
+| Missing component parameter / flow direction | Omit unverified value or draw `kind: "undirected"` / `uncertain: true`; log exact gap in `uncertainties`. |
+| Conflicting descriptions across materials | Cite both file/page/line locators, state which primary authority was followed, and log the conflict. |
+| Missing CJK / math font in PDF export | Run `font_utils.py`, switch `font-family` to installed CJK+Latin stack, or prefer `inkscape`/`rsvg-convert` backend; verify rendered PNG for tofu boxes. |
+| Export renderer fails or unavailable | `render_export.py` automatically cascades across installed backends; if all fail, preserve the verified editable SVG and report exact error & `partial` status in `result.json`. |
+| Complex external SVG (CSS `<style>`, `<tspan>`, transforms) | Use `svg_editor.py inspect` + `patch` (supports `<tspan>` & quoted CSS); for multi-layer Illustrator/Inkscape restructuring, edit XML directly while preserving untouched layers and verify with `svg_editor.py diff`. |
+| Tight time/turn budget | Lock valid provisional SVG + PDF + PNG + `result.json` under `/app/output` first; never leave `/app/output` empty while chasing minor cosmetics. |
+
+---
+
+## Minimal Self-Test & Interface Reference
+
+Dependencies: Python 3.10+ (core diagram builder & router use stdlib only); `PyMuPDF`, `lxml`, `Pillow` (optional: `openpyxl`, `python-docx`, `inkscape`/`rsvg-convert`/`cairosvg`). Prefer preinstalled tools listed in `environment/resources.yaml`.
+
+Run the reproducible positive + negative control self-test (writes only to a temporary output folder; examples are synthetic demos and never substitute for formal case outputs):
 ```sh
-S=/skills/weekly-skill
-python3 "$S/deliver.py" /app/work/job.json /input /app/output
+python3 "$S/self_test.py" /app/work/selftest_out
 ```
-
-job 包含 `case_id`、`mode`、`stem`、`evidence`、`export`。创建时提供 `diagram`，编辑时提供 `starting_svg` 和 `changes`。生成的文件名为 stem 加 .svg、.png、.pdf、.audit.json。JSON 示例在 examples/ 下。
-
-来源定位支持 PDF 的单页页码（从 1 开始）、文本的闭区间行号、SVG 的唯一 ID。来源条目中的真实短引文必须匹配定位处。此检查只能确认文本位置，图上关系还须核对实际图面。图像证据、扫描原稿和不能提取的文字，采取图像裁切和人工可检查的框选坐标记录；通过独立绘图入口 `apparatus.py PLAN.json OUT.svg` 或适合的原生编辑器生成。不用占位引文绕过检查。SVG 含相对路径资源时，先解析、保留或嵌入原资源，再对照原件渲染。
-
-## 最终验收
-
-1. 按工作单逐项核对六类内容：实体与数量、空间位置与接口、物料/能量/信号/先后编码、图例与标值、可编辑源文件、真实导出格式。抽查同一端口关系在材料、图中箭头和证据记录中是否一致。核对所有要求变更及至少一个相邻未改动图元。
-2. 检查 PNG 实际像素、PDF 物理尺寸、字体替换或嵌入、中文、数学符号、线型与遮挡。在最终使用尺寸查看，重点看箭头起止、线交叉和回路。使用其他渲染器时，依据其真实输出记录尺寸、版本和检查结果。导出失败时保留可用源图并报告原因。
-3. 用案例原始字段和类型完成 `/app/output/result.json`；保留实际 case_id、文件名、状态、证据定位、修改记录和不确定性。助手生成的 audit.json 是验证材料。对照任务逐个打开最终引用的文件后再结束。在 900 秒预算内尽早保存可用中间成果。
-
-
-## 正式案例的交付核对
-
-在材料已明确起点、终点、接口方向后，可对无 via 的边设置 auto_route=true。路由器寻找避开已有部件的正交线路并优先减少转弯，保留固定端口；图例位置和不同线之间的视觉间距仍要看成图。手工 via 优先。生成后运行 `python verify.py demo/review.audit.json examples demo/review.svg`，根据工单补 --width-mm / --dpi / --label。它重新打开三个导出件，校验来源哈希、图元 ID、端口地址以及实际 PDF 尺寸与 PNG 像素。编辑任务还独立从原 SVG 重放改动，与最终 SVG 逐项对照。
-
-最后按实际 /input/case.json 中的 output_contract 生成 /app/output/result.json。字段名、路径、case_id、证据与不确定性取自当前工单。可运行 `python check_result.py /input/case.json /app/output/result.json FILE [FILE ...]`。它校验常见结构的必需字段以及列出的文件；对自然语言契约逐条阅读并核实。缺少可编辑原稿、数据或软件时，保留能核实的部分并按工单说明限制。示例仅用于本地自测。验证依赖 Python 3.10+、Pillow、PyMuPDF；表格及 SVG 按原说明安装依赖。
+See `SUBMISSION.md` and `examples/` for sample apparatus, roadmap, and surgical edit JSON schemas.
