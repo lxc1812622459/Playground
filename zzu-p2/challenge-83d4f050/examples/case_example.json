@@ -1,0 +1,17 @@
+{
+  "case_id": "demo-bio-pathway-001",
+  "output_contract": {
+    "type": "object",
+    "required": ["case_id", "status", "artifacts", "sources", "uncertainties"],
+    "properties": {
+      "case_id": {"type": "string"},
+      "status": {"type": "string"},
+      "artifacts": {
+        "type": "object",
+        "required": ["svg", "pdf", "png"]
+      },
+      "sources": {"type": "array"},
+      "uncertainties": {"type": "array"}
+    }
+  }
+}
