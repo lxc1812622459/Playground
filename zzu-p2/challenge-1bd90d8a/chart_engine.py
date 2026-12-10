@@ -149,9 +149,15 @@ def _plot_heatmap(ax, fig, table: Path, config: dict, prefix: str) -> list[dict]
     cbar = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
     if config.get("colorbar_label"):
         cbar.set_label(config["colorbar_label"])
+    vals = [c[3] for c in raw_cells]
+    vmin_eff = float(config["vmin"]) if config.get("vmin") is not None else min(vals)
+    vmax_eff = float(config["vmax"]) if config.get("vmax") is not None else max(vals)
+    mid_v = (vmin_eff + vmax_eff) / 2.0
+    half_v = max(1e-9, (vmax_eff - vmin_eff) / 2.0)
     for line, xv, yv, vv in raw_cells:
         r, c = yi[yv], xi[xv]
-        txt = ax.text(c, r, f"{vv:{config.get('value_fmt', '.2f')}}", ha="center", va="center", fontsize=8.0, color="#111827")
+        txt_col = "#FFFFFF" if abs(vv - mid_v) / half_v > 0.58 else "#111827"
+        txt = ax.text(c, r, f"{vv:{config.get('value_fmt', '.2f')}}", ha="center", va="center", fontsize=8.0, color=txt_col, fontweight="bold" if txt_col == "#FFFFFF" else "normal")
         txt.set_gid(f"{prefix}row-{line}")
         trace.append({"svg_element": f"{prefix}row-{line}", "error_elements": [], "row": line, "x": xv, "y": vv, "series": yv, "fields": {"x": x_field, "y": y_field, "value": val_field}})
     return trace
