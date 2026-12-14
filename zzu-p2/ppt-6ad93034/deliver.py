@@ -14,6 +14,7 @@ from PIL import Image, ImageDraw
 import math
 
 from evidence import verify_reference, local, digest, normalize
+from evidence_rows import verify_changes
 from fact_check import contains as fact_contains, in_table as fact_in_table
 from profile_name import PROFILE
 
@@ -187,8 +188,15 @@ def main():
                         raise ValueError(f"Table fact mismatch on page {item['page']}: {fc}")
                 elif not fact_contains(slide_text := "\n".join(s.text_frame.text for s in slide.shapes if s.has_text_frame), fc['literal']):
                     raise ValueError(f"Slide fact mismatch on page {item['page']}: {fc['literal']}")
+            if p.get('changes_from_data'):
+                verify_changes(p, slide, refs, root)
             if 'notes' in p and normalize(slide.notes_slide.notes_text_frame.text)!=normalize(p['notes']):
                 raise ValueError('Saved speaker notes differ')
+            if p.get('notes'):
+                body_txt = normalize(" ".join(s.text_frame.text for s in slide.shapes if s.has_text_frame))
+                notes_txt = normalize(p['notes'])
+                if len(notes_txt) >= 30 and notes_txt in body_txt:
+                    record.setdefault('advisory_warnings', []).append(f"Page {item['page']}: speaker notes duplicate on-slide text verbatim; add spoken transitions or Q&A context.")
         audit=out/'slides.audit.json'
         record.update(case_id=j['case_id'],profile=PROFILE,evidence=refs,audience=j.get('audience'),unchanged_slide_xml=protected_slides,uncertainties=j.get('uncertainties',[]),preview_status='pending')
         if not any((out/name).exists() for name in (native.name,'slides.pdf',audit.name)):
