@@ -503,9 +503,10 @@ def build_pathway(plan: dict) -> tuple[ET.Element, dict]:
         fill = ent.get("fill", dfill)
         stroke = ent.get("stroke", dstroke)
 
-        # Data-driven color encoding (e.g., log2FC or sequential expression)
+        # Data-driven color encoding (diverging when min < 0 < max; auto-sequential for unidirectional data)
         if "value" in ent and data_enc:
-            is_seq = data_enc.get("scale") == "sequential"
+            explicit_scale = str(data_enc.get("scale", "")).lower()
+            is_seq = (explicit_scale == "sequential") or (explicit_scale != "diverging" and not (vmin < 0 < vmax))
             fill = _sequential_color(float(ent["value"]), vmin, vmax) if is_seq else _diverging_color(float(ent["value"]), vmin, vmax)
             if not vmin<=float(ent["value"])<=vmax:
                 warnings.append(f"{eid}: value {ent['value']} outside legend limits, color clipped")
@@ -639,7 +640,8 @@ def build_pathway(plan: dict) -> tuple[ET.Element, dict]:
         cb_w = 156
         steps = 81
         sw = cb_w / steps
-        is_seq = data_enc.get("scale") == "sequential"
+        explicit_scale = str(data_enc.get("scale", "")).lower()
+        is_seq = (explicit_scale == "sequential") or (explicit_scale != "diverging" and not (vmin < 0 < vmax))
         for i in range(steps):
             val = vmin + (vmax - vmin) * (i / (steps - 1))
             c = _sequential_color(val, vmin, vmax) if is_seq else _diverging_color(val, vmin, vmax)

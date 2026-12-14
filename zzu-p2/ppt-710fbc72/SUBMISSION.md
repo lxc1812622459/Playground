@@ -62,7 +62,8 @@
 - 自动化 QA 可精准发现拉伸、溢出、重叠、低字号、漏页脚和漏标签等客观缺陷，但**不能替代执行者对渲染图和演讲逻辑的视觉与科学复核**。
 - 当运行环境缺少 LibreOffice / PowerPoint 时，`ppt_render.py` 会诚实返回 `renderer_unavailable` 并完整保留可编辑 `.pptx` 与审计记录。
 
-## 本版核对方法
+- **一体化模板交付入口（`deliver_template.py`）**：串联 `deck_adapter.py`（自动清空模板示范页、清理空占位框、多对象防重叠网格迁移、Linux 字体存在性核验与 `font_substitutions` 记录）→ `ppt_render.py`（PDF + 150 DPI 逐页 PNG + `contact_sheet.png`）→ `render_review.py`（PDF 越界/缺字/文字重叠/图盖字复查）→ `ppt_qa.py`（XML 母版/版式/主题签名校验与 1..N 批量一致性检查）→ `fact_check.py`（数值边界与正负号核对），一键产出 `slides.audit.json`。
+- **交付前契约校验（`preflight.py`）**：核验 `result.json` 字段及全部交付文件存在、可打开且页数一致。
 
 使用 ppt_qa.py 时传入实际目标模板。逐页沿版式关系核对版式、母版和主题的 XML 内容。同名版式存在差异时，检查模板来源及授权的局部样式变动，再判断是否需要重排。对照测试只改变模板母版名称且保留版式名，检查器报告差异。
 

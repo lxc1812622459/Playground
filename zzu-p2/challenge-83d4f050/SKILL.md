@@ -1,113 +1,63 @@
 ---
 name: bio-pathway-studio
-description: "SBGN-aligned biological mechanism and signaling pathway Skill: entity nomenclature disambiguation (italic genes vs upright proteins, complexes, transmembrane receptors, PTMs), subcellular compartments and phospholipid bilayer membranes, 10 distinct semantic interaction encodings, data-driven diverging colorbars, source-preserving SVG editing, multi-backend export, and 12-gate biological QA."
+description: "Execute 生物机制图与通路图 work orders with SBGN-accurate biological entities/interactions/compartments, source-bound provenance, editable layered SVG, verified PDF/300 DPI PNG exports, and visual QA."
 ---
 
-# Biological Mechanism & Signaling Pathway Studio
+# 生物机制图与通路图
 
-This Skill guides the agent from primary biological materials (`/input/case.json`, `task.md`, research PDFs, omics tables, or supplied SVGs) to **SBGN-aligned, publication-grade layered SVG pathway figures**, **verified vector PDF & high-DPI PNG exports**, and a **contract-compliant `/app/output/result.json`** with full entity/edge provenance.
+## 1. 先读材料与工作单（前 3 轮）
 
-All helper scripts live in `/skills/weekly-skill` (`$S`). Use `pathway_builder.py` for structured compartment-and-interaction signaling diagrams, `svg_editor.py` for surgical source-preserving edits on supplied SVGs, and bespoke layered SVG when a case demands specialized anatomical/cellular illustrations (`figure03`), always finishing with `render_export.py`, `bio_qa.py`, and `provenance_audit.py`.
-
----
-
-## 5-Phase Execution Protocol (64-Turn / 900s Budget Discipline)
-
-### Phase 1 — Contract & Primary Biological Material Ingestion (Turns 1–4)
-1. Read `/input/case.json`, `/input/task.md`, and `environment/resources.yaml`.
-2. Inventory ALL primary materials and render PDF pages at 150 DPI so you visually inspect original biological figures, arrows, T-bars, membrane positions, and quantitative legends:
+1. 读取 `/input/case.json`、`/input/task.md` 和 `environment/resources.yaml`，确认真实 `case_id`、目标文件名、物理宽度（`width_mm`）、分辨率（`dpi`）、语言、`output_contract` 字段以及是新建还是修改已有 SVG。
+2. 一键清点源材料（自动以 150 DPI 渲染 PDF 页面，供目视核对原图箭头、T-bar、膜定位与图例数值）并检查可用字体：
    ```sh
    S=/skills/weekly-skill
    python3 "$S/source_inspector.py" /input --previews /app/work/source_previews --out /app/work/source_inventory.json
    python3 "$S/font_utils.py" --cjk
    ```
-3. Build an **Acceptance Checklist** in `/app/work/checklist.md`: `case_id`, exact `output_contract` schema/paths, required entities/interactions/compartments, data columns (expression `log2FC`, `p-value`/FDR), physical `width_mm` & `dpi`, language, and edit constraints.
 
-### Phase 2 — Biological Entity Disambiguation & Mechanism IR (Turns 5–9)
-Build a grounded **Entity–Compartment–Interaction–Data IR** strictly from the actual sources:
-- **Entity Nomenclature & Disambiguation (Strict)**:
-  - Distinguish **genes** (`type: "gene"`, rendered in **italic** with bent transcription promoter arrow, e.g., *`MYC`*, *`BCL2`*) vs **proteins** (`type: "protein"`, upright roman capsule, e.g., `AKT1`, `EGFR`, `TP53`), **macromolecular complexes** (`type: "complex"` with explicit `subunits`, e.g., `PI3K` `[p85, p110]`, `mTORC1` `[mTOR, Raptor]`), **transmembrane receptors** (`type: "receptor"`, straddling the plasma membrane), **ligands/metabolites** (`type: "ligand"` / `"metabolite"`), **drugs/inhibitors** (`type: "drug"` hexagon), and **biological outcomes** (`type: "process"`).
-  - Record `canonical_id` (HGNC/UniProt/ChEBI/GO when stated) and `species` (`human` ALL-CAPS vs `mouse` Title-Case) so synonyms and same-name gene/protein pairs are never confused.
-  - Attach **PTM badges** (`ptms: ["P"]`, `["Ub"]`, `["Ac"]`, `["GTP"]`) ONLY where directly evidenced.
-- **Subcellular Compartment Hierarchy (Top → Bottom)**:
-  - `Extracellular` → **Plasma Membrane** (phospholipid bilayer; transmembrane receptors MUST straddle it) → `Cytoplasm` (and organelles: Mitochondria / ER / Lysosome) → **Nuclear Envelope** (bilayer with nuclear pores) → `Nucleus` (transcription factors & italic target DNA genes).
-- **Interaction Semantics (10 Distinct SBGN Encodings)**:
-  - Never collapse different mechanisms into one generic arrow! Map source verbs accurately:
-    - `activation` (solid blue filled arrow), `inhibition` (solid red **T-bar blunt end**), `phosphorylation` (orange arrow + `+P`), `ubiquitination` (dashed purple arrow + `+Ub`), `binding` (teal line with circular endpoint), `translocation` (long-dash cyan open chevron), `transcription` (navy open triangle), `catalysis` (amber hollow circle), `indirect` (dashed gray open arrow + `?`), `undirected` (dotted line, **NO arrowhead**).
-- **Epistemic & Quantitative Honesty**:
-  - If direction is unstated or hypothesized, use `kind: "undirected"` or `uncertain: true` (renders dashed with `?`) and document in `uncertainties`.
-  - When mapping numeric omics data (`log2FC`, `FDR`), read real values from source tables (never plot uncached Excel formulas as `0`), and attach `data_encoding: {"label": "log2FC", "min": -2, "max": 2}` so the synchronized colorbar legend matches node fills exactly!
+## 2. 生物学科学规范（核心评分项）
 
-### Phase 3 — Author or Surgically Edit Editable Pathway SVG (Turns 10–18)
-**Save a working SVG + PDF + PNG to `/app/output` early (by ~Turn 16)**, then visually verify and polish.
+- **实体命名与形态严格区分**：
+  - **基因**（`type: "gene"`）：**斜体** + 折线启动子箭头（如 *`MYC`*、*`BCL2`*）；**蛋白**（`type: "protein"`）：正体圆角胶囊（如 `AKT1`、`EGFR`、`TP53`）；**物种大小写一致**（人全大写 `TP53`，小鼠首字母大写 `Trp53`）。
+  - **复合物**（`type: "complex"`）列出真实 `subunits`；**跨膜受体**（`type: "receptor"`）必须**跨越质膜双分子层**（胞外配体结合域 + 跨膜段 + 胞内激酶域）；**小分子/抑制剂**用六边形（`drug`）；**修饰徽章**（`P`/`Ub`/`Ac`/`GTP`）仅在原文明确给出时标注。
+- **亚细胞区室与拓扑方向**：自上而下遵循 `Extracellular → Plasma Membrane（双分子层）→ Cytoplasm / Organelles → Nuclear Envelope（核孔）→ Nucleus`，核转运路径必须穿过核孔，分支与反馈环清晰可辨。
+- **10 种可区分相互作用语义（禁止全画成同一种箭头）**：
+  - `activation`（蓝实线实心箭头）、`inhibition`（红实线 **T-bar 平头**）、`phosphorylation`（橙箭头 + `+P`）、`ubiquitination`（紫虚线 + `+Ub`）、`binding`（青线圆端）、`translocation`（长虚线空心箭头）、`transcription`（深蓝空心三角）、`catalysis`（琥珀空心圆）、`indirect`（灰虚线 + `?`）、`undirected`（点线，**无箭头**）。
+  - 原文未写明方向或仅属推测的关系，必须用 `undirected` 或 `uncertain: true`（`?`）并在 `uncertainties` 说明，严禁强补实线箭头。
+- **数据编码与图例自洽**：表达量（`log2FC` 等）必须取自原始数据表（不把未缓存 Excel 公式当 0，不编造数值）；正负双向数据用跨零蓝-白-红发散色标（精确标出零刻度），单向数据自动用顺序色标；深色节点自动反白字确保清晰可读。
 
-- **Path A — New Biological Mechanism / Pathway (`pathway_builder.py`)**:
+## 3. 按题型选路径并一键交付（约第 14 轮前产出首版实图）
+
+- **路径 A — 信号通路 / 亚细胞机制图（推荐一键交付）**：
+  写好 `/app/work/pathway_plan.json`（每条实体/关系带 `source` 定位；`box` 可显式指定或省略由区室网格自动排布），一键完成建图 + 导出 PDF/300 DPI PNG + 几何复查 + 生物 QA：
   ```sh
-  python3 "$S/pathway_builder.py" /app/work/pathway_plan.json /app/output/<stem>.svg
+  python3 "$S/deliver_bio.py" plan /app/work/pathway_plan.json /app/output/<stem>.svg --width-mm 175 --dpi 300 --label "<关键实体>"
   ```
-  Generates clean layered SVG (`layer-compartments`, `layer-membranes`, `layer-interactions`, `layer-entities`, `layer-ptms`, `layer-edge-labels`, `layer-legend`, `layer-footer`), authentic phospholipid bilayer bands, SBGN shapes & T-bars, synchronized colorbar (`diverging` with `min < 0 < max`, or `"scale": "sequential"` for unidirectional data) & interaction legend, auto-placed entity boxes if `box` is omitted, and `.sources.json` provenance.
-- **Path B — Surgical Source-Preserving Edit of Supplied SVG (`svg_editor.py`)**:
-  1. Inspect IDs, `<text>`/`<tspan>`, styles, and layers: `python3 "$S/svg_editor.py" inspect /input/<source>.svg`
-  2. Patch cleanly with untouched anchor checks (`preserve_ids`): `python3 "$S/svg_editor.py" patch /input/<source>.svg /app/work/edit_spec.json /app/output/<stem>.svg` (pass `--allow-geometry` only if geometry edits are explicitly requested).
-  3. Generate visual diff strip: `python3 "$S/svg_editor.py" diff /app/work/before.png /app/output/<stem>.png /app/work/diff_preview.png`
-- **Path C — Bespoke Cellular / Biological Artwork & Chart Hybrids (`figure03`)**:
-  When a case requires specialized cellular/anatomical morphology or quantitative charts alongside a biological mechanism (`figure03`), author clean layered SVG directly (or embed vector chart panels from real source data, NEVER fabricated curves) using `font_utils.py`, SBGN arrow/italic conventions, unique `id`s, `<desc>` source locators, and live `<text>` elements, then run Phases 4–5 unchanged.
+- **路径 B — 已有 SVG 局部精准修改**：
+  1. `python3 "$S/svg_editor.py" inspect /input/<source>.svg` 查 ID 与分段 `<tspan>`。
+  2. `python3 "$S/svg_editor.py" patch /input/<source>.svg /app/work/edit_spec.json /app/output/<stem>.svg`（保留 `preserve_ids` 与上下标/样式；需要改几何时加 `--allow-geometry`）。
+  3. `python3 "$S/deliver_bio.py" svg /app/output/<stem>.svg --width-mm 175 --dpi 300` 一键导出并做 QA，再用 `svg_editor.py diff` 生成前后差异图。
+- **路径 C — 复杂细胞形态 / 数据图表混排（如 `figure03`）**：
+  若机制图需要特殊细胞解剖形态或嵌入真实数据图表，**不要硬套通路 JSON 浪费轮次**，直接用 Python 生成分层、带唯一 `id`、`<desc>` 来源定位与可编辑 `<text>`（活文字，非转曲）的矢量 SVG，再用 `deliver_bio.py svg /app/output/<stem>.svg` 一键导出 PDF/PNG 并做几何复查。
 
-### Phase 4 — Multi-Backend Export & 12-Gate Biological QA Loop (Turns 19–26)
-1. Export vector PDF + high-DPI PNG from the exact final SVG (`inkscape → rsvg-convert → cairosvg → pymupdf`):
+## 4. 目视精修与合同锁死
+
+1. **必须打开实际渲染出的 PNG 目视检查**：核对箭头方向、T-bar 与激活区分、跨膜/核孔位置、边标签无遮挡、图例色条与节点填充一致、中英文无缺字无越界；发现问题立刻修正并重跑 `deliver_bio.py`。
+2. 按 `/input/case.json` 原始 `output_contract` 的字段名、类型与相对路径写出 `/app/output/result.json`（含真实 `case_id`、各实体/关系来源定位、修改记录与诚实的 `uncertainties`）。
+3. 交付前执行合同与文件完整性复核：
    ```sh
-   python3 "$S/render_export.py" /app/output/<stem>.svg --width-mm 175 --dpi 300 --out-json /app/work/export_report.json
+   python3 "$S/preflight.py" /input/case.json /app/output/result.json
    ```
-2. Run the 12-gate biological & visual QA auditor:
-   ```sh
-   python3 "$S/bio_qa.py" /app/output/<stem>.svg --width-mm 175 --label "<Key Entity>" --label "<Key Gene>"
-   ```
-   Verifies: unique IDs, editable `<text>`, gene italic nomenclature, receptor membrane-straddling & compartment placement constraints, text overlap, canvas bounds, PDF physical mm & required labels, and non-blank PNG.
-3. **Inspect the actual rendered PNG** at target viewing size for biological correctness (activation vs T-bar inhibition, membrane orientation, feedback loops, legend-vs-fill parity, label readability) and repair any defects.
 
-### Phase 5 — Provenance Audit & `result.json` Contract Lock (Turns 27–32)
-1. Audit evidence locators: `python3 "$S/provenance_audit.py" evidence /app/work/evidence.json /input`
-2. Write `/app/output/result.json` matching the **exact** `output_contract` fields, paths, and `case_id` from `/input/case.json`, including honest `status`, provenance, and `uncertainties`.
-3. Validate contract & files: `python3 "$S/provenance_audit.py" contract /input/case.json /app/output/result.json <artifacts...>`
+## Execution contract
 
----
+1. Read `/input/case.json` and `/input/task.md` before planning. Inventory actual input files and `environment/resources.yaml`. Extract exact deliverables, allowed changes, dimensions, and `output_contract` fields.
+2. Work in `/app/work`. Write provisional real deliverables to `/app/output` early, then revise after visual inspection. Never edit `/input` in place. Record exact source locators and before/after edit logs.
+3. Distinguish `missing` material, `uncertain` interpretation, and `failed` execution. Never fabricate biological interactions, directions, or numeric data.
+4. End with `/app/output/result.json` matching exact `case_id` and `output_contract` fields/paths under `/app/output`. Reopen and visually inspect rendered PNG/PDF before finishing.
 
-## Exception & Edge-Case Handling
+## 自测
 
-- **Ambiguous gene vs protein name**: Disambiguate explicitly by entity type (`gene` italic vs `protein` upright), `canonical_id`, and compartment; log ambiguity in `uncertainties`.
-- **Missing interaction direction / unverified mechanism**: Render `kind: "undirected"` or `uncertain: true` (`?`), never fabricate a solid directional arrow.
-- **Data-to-diagram contradiction**: Flag both source locators in `uncertainties` and follow the primary authoritative source table/methods.
-- **Missing CJK/Greek font or renderer failure**: `font_utils.py` selects installed fonts; `render_export.py` cascades across backends and preserves the verified editable SVG if export fails.
-- **Budget & escape hatch (64 turns / 900s)**: Use `pathway_builder.py` / `svg_editor.py` for structured pathways and surgical edits; if a case requires complex cellular/anatomical art (`figure03`) or bespoke chart+mechanism layouts that do not fit the JSON schema cleanly, write clean layered SVG directly in Python/SVG, then run `render_export.py`, `render_review.py`, `bio_qa.py`, and `preflight.py`—never burn turns fighting schema errors.
-
----
-
-## Minimal Self-Test
-
-Dependencies: Python 3.10+ (core builder uses stdlib), `PyMuPDF`, `lxml`, `Pillow` (optional: `openpyxl`, `python-docx`, `inkscape`/`rsvg-convert`/`cairosvg`).
 ```sh
 python3 "$S/self_test.py" /app/work/selftest_bio
 ```
-See `SUBMISSION.md` and `examples/` for synthetic demo schemas and verification results.
-
-## 本版核对方法
-
-用于常规生理教学或无害的来源图编辑。把 SVG 与导出的来源 JSON 一起交给 bio_qa.py，逐一核对实体类别、区室、关系类型、端点和来源。对照测试把关系终点改为缺失对象，检查器成功报告异常。仍须对照原文判断科学语义。
-
-以上对照采用本地合成数据，正式评测由平台独立完成。
-
-## 导出后逐页检查
-
-运行 python render_review.py 成品.pdf，或查看导出报告 render_review。按页码和坐标复查越界、缺字、文字重叠和后绘制图片遮挡。遇到 review 时对照 PNG 核实，修复后重导。无可检索文字时人工逐项核对标签。no_flags 仅代表未触发几何检查，仍需核查数据和视觉效果。
-
-### 颜色和标签复核
-
-有正负方向的数据使用跨零的有限范围，负值蓝、零值浅色、正值红。若范围不对称，核对零刻度位置和原始数值。单向数据另用顺序色标，不强行套用发散色标。检查 sources.json 中 warnings 和 label_positions。自动标签会避让节点和已放置的标签，手工 label_at 保持原位。若仍有冲突，调整位置后重新导出。
-
-### 分段文字编辑
-
-局部修改先定位 id，记录原文和 preserve_ids，修改后检查差异图。保留上下标、单位及样式。跨格式的替换应分开指定各 tspan，已有独立纵坐标的多行文本可按原行数逐行替换。
-
-## 交付前复核
-
-按工作单填写 result.json 后运行 python preflight.py /input/case.json /app/output/result.json。artifacts 内的文件会自动核对；其他位置的交付物在命令末尾逐个追加相对路径。缺文件、打不开或合同字段错误时，修正后重跑。若状态为 review，逐项核实 manual_review。valid 仅指已实现的检查通过，另需核对自然语言要求、图文可读性和原始证据。文件哈希只证明文件身份。
