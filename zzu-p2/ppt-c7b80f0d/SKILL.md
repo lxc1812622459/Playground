@@ -89,3 +89,31 @@ Dependencies: Python 3.10+, `python-pptx`, `lxml`, `Pillow`, `PyMuPDF` (optional
 python3 "$S/self_test.py" /app/work/selftest_paper_ppt
 ```
 See `SUBMISSION.md` for full design rationale, synthetic test coverage, and limits.
+
+## 本版核对方法
+
+给关键结果页添加 facts 数组，每项填写 source 和 literal，来源键也应列入该页 sources。仅对可提取的原文事实使用该功能。先核实引文位置，再确认数字出现在成稿原生文字或表格及导出 PDF 中，图片内文字另行检查。对照测试把已引用的百分比替换为 99.9%，检查器识别出其与成稿不符。
+
+以上对照采用本地合成数据，正式评测由平台独立完成。
+
+## 导出后逐页检查
+
+运行 python render_review.py 成品.pdf，或查看导出报告 render_review。按页码和坐标复查越界、缺字、文字重叠和后绘制图片遮挡。遇到 review 时对照 PNG 核实，修复后重导。无可检索文字时人工逐项核对标签。no_flags 仅代表未触发几何检查，仍需核查数据和视觉效果。
+
+## 数值与表格核对
+
+对论文中的核心比较逐条声明 facts。保留原文的单位、正负号及不等号。例如 {"source":"E_ABS","literal":"94.2%","table_cell":{"row":"10% Z-Scheme","column":"60-min Removal"}}。table_cell 采用表格首列行名与首行列名，重复时补充 shape_id。先对照原文确认行列含义，再生成并复查保存后的 PPTX、导出 PDF。数值出现在错误行列时即使其他位置也写了相同数值仍需修复。复杂合并表头、图中数字和未声明的事实需人工逐项比对。
+
+## 交付前复核
+
+按工作单填写 result.json 后运行 python preflight.py /input/case.json /app/output/result.json。artifacts 内的文件会自动核对；其他位置的交付物在命令末尾逐个追加相对路径。缺文件、打不开或合同字段错误时，修正后重跑。若状态为 review，逐项核实 manual_review。valid 仅指已实现的检查通过，另需核对自然语言要求、图文可读性和原始证据。文件哈希只证明文件身份。
+
+## 按证据组织正文
+
+新建浅底页时，若有 2 至 4 组可核对的结果，可用 evidence_rows 代替正文项目符号。页面使用标题加正文版式，fields 只填写标题 idx 0，body_idx 默认 1。原页局部编辑、整页迁移、深色模板或需保留正文样式时沿用原 fields。正文例子如下。
+
+    "evidence_rows": [{"source":"E1","label":"91.4%","text":"300 次循环后的容量保持率。","literals":["91.4%","300"]}]
+
+按材料替换示例。source 必须已列入本页 sources，对应原文摘录需包含 literals 全部实测值和单位。short_name 可在 evidence 各条目中指定可读来源简称。自动核对摘录、原生文本和来源位置后，仍需检查文字含义、比较基准、条件和推算过程。投影预览里检查各行对齐和数字可读性。复杂表格与图像另用显式布局。
+
+遇到推算值可在页面声明 changes_from_data。每项填写 before 和 after，二者各自包含 source 和带单位的 literal。kind 为 percentage_points 时从两个百分数相减，relative_percent 则按正基准计算相对变化率。decimals 默认 1，中文百分点设 lang 为 zh。正文注明推算依据，原始条件、单位和分组需人工判断是否可比。

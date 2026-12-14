@@ -145,22 +145,40 @@ def export_svg(
     pdf_out.parent.mkdir(parents=True, exist_ok=True)
     png_out.parent.mkdir(parents=True, exist_ok=True)
 
-    candidates = available_backends()
-    if preferred_backend != "auto":
-        candidates = [preferred_backend, *[b for b in candidates if b != preferred_backend]]
-    if not candidates:
-        raise RuntimeError("No SVG renderer available (need inkscape, rsvg-convert, cairosvg, or pymupdf)")
-
-    errors = []
-    renderer_used = None
+    import tempfile
+    if len({svg_path.resolve(),pdf_out.resolve(),png_out.resolve()})!=3:
+        raise ValueError("Choose distinct source, PDF and PNG paths")
+    candidates=available_backends()
+    if preferred_backend!="auto":
+        candidates=[preferred_backend,*[b for b in candidates if b!=preferred_backend]]
+    errors=[]
     for backend in candidates:
-        try:
-            renderer_used = _export_with_backend(svg_path, pdf_out, png_out, backend, width_mm, dpi)
+        with tempfile.TemporaryDirectory(dir=pdf_out.parent) as tmp_pdf, tempfile.TemporaryDirectory(dir=png_out.parent) as tmp_png:
+            pdf=Path(tmp_pdf)/pdf_out.name
+            png=Path(tmp_png)/png_out.name
+            try:
+                renderer_used=_export_with_backend(svg_path,pdf,png,backend,width_mm,dpi)
+                if not pdf.is_file() or not pdf.stat().st_size:
+                    raise ValueError("No PDF generated")
+                if pymupdf is not None:
+                    with pymupdf.open(pdf) as doc:
+                        if not doc.is_pdf or len(doc)!=1 or doc.needs_pass:
+                            raise ValueError("Expected a readable single-page PDF")
+                        doc[0].get_text()
+                with Image.open(png) as image:
+                    if image.format!="PNG":
+                        raise ValueError("Wrong preview format")
+                    image.load()
+                    if image.convert("RGBA").getchannel("A").getextrema()[1]==0 or image.convert("RGB").getcolors(1):
+                        raise ValueError("Empty preview")
+            except Exception as exc:
+                errors.append({"backend":backend,"error":str(exc)})
+                continue
+            pdf.replace(pdf_out)
+            png.replace(png_out)
             break
-        except Exception as exc:
-            errors.append({"backend": backend, "error": str(exc)})
-    if renderer_used is None:
-        raise RuntimeError(f"All renderers failed: {errors}")
+    else:
+        raise RuntimeError(f"No successful SVG renderer: {errors}")
 
     # Inspect exported PDF & PNG
     pdf_mm = [0.0, 0.0]
@@ -196,6 +214,7 @@ def export_svg(
         "png_pixels": px_size,
         "png_non_blank": non_blank,
         "pdf_text_chars": pdf_text_len,
+        "render_review": __import__("render_review").review(pdf_out),
         "fonts": fonts,
         "sha256": {
             svg_path.name: sha256_file(svg_path),

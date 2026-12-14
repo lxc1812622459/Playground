@@ -28,7 +28,7 @@
     {"id": "c1", "target": [190, 273], "label_at": [356, 495], "text": "Passivated interface", "source": "source_schematic_example.txt:L4"}
   ],
   "scale_bars": [
-    {"at": [70, 526], "value": 200, "units": "nm", "canvas_units_per_unit": 0.24, "calibration_note": "SEM cross-section reference: 100 nm = 24 px", "source": "source_schematic_example.txt:L3"}
+    {"at": [70, 526], "value": 200, "units": "nm", "reference": {"pixels":24,"distance":100,"resize":1,"units":"nm"}, "canvas_units_per_unit": 0.24, "calibration_note": "SEM cross-section reference: 100 nm = 24 px", "source": "source_schematic_example.txt:L3"}
   ],
   "nodes": [
     {"id": "hv", "label": "Incident Photons (hν)", "shape": "pill", "theme": "accent", "box": [586, 138, 178, 46], "source": "source_schematic_example.txt:L4"},

@@ -122,44 +122,82 @@ def _draw_annotations(ax, annotations: list[dict]) -> None:
 
 
 def _plot_heatmap(ax, fig, table: Path, config: dict, prefix: str) -> list[dict]:
-    x_field, y_field, val_field = config["x"], config["y"], config["value"]
-    required = {x_field, y_field, val_field}
-    raw_cells = []
-    xs_order, ys_order = [], []
-    for line, row in read_table_rows(table, config, required):
-        xv, yv = str(row[x_field]), str(row[y_field])
-        vv = _finite_float(row, val_field, line)
-        if xv not in xs_order:
-            xs_order.append(xv)
-        if yv not in ys_order:
-            ys_order.append(yv)
-        raw_cells.append((line, xv, yv, vv))
-    xs = config.get("category_order", xs_order)
-    ys = config.get("y_order", ys_order)
-    grid = [[float("nan") for _ in xs] for _ in ys]
-    xi = {v: i for i, v in enumerate(xs)}
-    yi = {v: i for i, v in enumerate(ys)}
-    trace = []
-    for line, xv, yv, vv in raw_cells:
-        grid[yi[yv]][xi[xv]] = vv
-    im = ax.imshow(grid, cmap=config.get("cmap", "RdBu_r"), aspect="auto", vmin=config.get("vmin"), vmax=config.get("vmax"))
-    im.set_gid(f"{prefix}heatmap-image")
-    ax.set_xticks(range(len(xs)), xs, rotation=config.get("x_rotation", 0))
-    ax.set_yticks(range(len(ys)), ys)
-    cbar = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
-    if config.get("colorbar_label"):
-        cbar.set_label(config["colorbar_label"])
-    vals = [c[3] for c in raw_cells]
-    vmin_eff = float(config["vmin"]) if config.get("vmin") is not None else min(vals)
-    vmax_eff = float(config["vmax"]) if config.get("vmax") is not None else max(vals)
-    mid_v = (vmin_eff + vmax_eff) / 2.0
-    half_v = max(1e-9, (vmax_eff - vmin_eff) / 2.0)
-    for line, xv, yv, vv in raw_cells:
-        r, c = yi[yv], xi[xv]
-        txt_col = "#FFFFFF" if abs(vv - mid_v) / half_v > 0.58 else "#111827"
-        txt = ax.text(c, r, f"{vv:{config.get('value_fmt', '.2f')}}", ha="center", va="center", fontsize=8.0, color=txt_col, fontweight="bold" if txt_col == "#FFFFFF" else "normal")
-        txt.set_gid(f"{prefix}row-{line}")
-        trace.append({"svg_element": f"{prefix}row-{line}", "error_elements": [], "row": line, "x": xv, "y": vv, "series": yv, "fields": {"x": x_field, "y": y_field, "value": val_field}})
+    """Map every observed pair to an editable vector cell. Absence is distinct from zero."""
+    from matplotlib.colors import Normalize, TwoSlopeNorm, to_hex
+    from matplotlib.cm import ScalarMappable
+    from matplotlib.patches import Rectangle
+    x,y,value=(config[k] for k in ("x","y","value"))
+    cells={}
+    for line,row in read_table_rows(table,config,{x,y,value}):
+        if any(row[k] is None or not str(row[k]).strip() for k in (x,y)):
+            raise ValueError(f"Empty heatmap coordinate at row {line}")
+        key=str(row[x]),str(row[y])
+        if key in cells:
+            raise ValueError(f"Duplicate heatmap coordinate {key} at rows {cells[key][0]} and {line}. Resolve replicates explicitly.")
+        cells[key]=(line,_finite_float(row,value,line))
+    if not cells:
+        raise ValueError("No heatmap cells")
+    def order(index,name):
+        labels=list(dict.fromkeys(k[index] for k in cells))
+        chosen=config.get(name,labels)
+        if not isinstance(chosen,list) or len(chosen)!=len(labels) or set(chosen)!=set(labels):
+            raise ValueError(f"{name} must list each observed category exactly once")
+        return chosen
+    xs,ys=order(0,"category_order"),order(1,"y_order")
+    values=[v for _,v in cells.values()]
+    low,high=min(values),max(values)
+    lo=float(config.get("vmin",low))
+    hi=float(config.get("vmax",high))
+    if not all(math.isfinite(v) for v in (lo,hi)) or lo>low or hi<high:
+        raise ValueError("Heatmap limits must be finite and include the data")
+    if lo==hi:
+        if "vmin" in config or "vmax" in config:raise ValueError("Heatmap requires vmin < vmax")
+        half=abs(lo)*.05 or 1
+        lo-=half
+        hi+=half
+    cmap=config.get("cmap","RdBu_r" if lo<0<hi or "center" in config else "viridis")
+    center=config.get("center",0 if lo<0<hi and cmap in ("RdBu","RdBu_r","coolwarm","seismic","bwr") else None)
+    if center is not None:
+        center=float(center)
+        if not lo<center<hi:raise ValueError("Heatmap needs vmin < center < vmax")
+        norm=TwoSlopeNorm(vmin=lo,vcenter=center,vmax=hi)
+    else:
+        norm=Normalize(vmin=lo,vmax=hi)
+    scale=ScalarMappable(norm=norm,cmap=cmap)
+    ax.set(xlim=(-.5,len(xs)-.5),ylim=(len(ys)-.5,-.5))
+    ax.set_xticks(range(len(xs)),xs,rotation=config.get("x_rotation",0))
+    ax.set_yticks(range(len(ys)),ys)
+    ax.tick_params(length=0,pad=5)
+    for spine in ax.spines.values():spine.set_visible(False)
+    cb=fig.colorbar(scale,ax=ax,fraction=.054,pad=.045)
+    if cb.solids is not None:cb.solids.set_rasterized(False)
+    if config.get("colorbar_label"):cb.set_label(config["colorbar_label"])
+    trace=[]
+    for r,yv in enumerate(ys):
+        for c,xv in enumerate(xs):
+            cell=cells.get((xv,yv))
+            if cell:
+                line,v=cell
+                gid=f"{prefix}row-{line}"
+                rgba=scale.to_rgba(v)
+                fill=to_hex(rgba)
+                rgb=[n/12.92 if n<=.04045 else ((n+.055)/1.055)**2.4 for n in rgba[:3]]
+                lum=sum(u*k for u,k in zip(rgb,(.2126,.7152,.0722)))
+                ink="#000000" if lum>=.179 else "#FFFFFF"
+                label=format(v,config.get("value_fmt",".2f"))
+                trace.append(dict(svg_element=gid,error_elements=[],row=line,x=xv,y=v,series=yv,
+                    fields=dict(x=x,y=y,value=value),cell=[r,c],fill=fill,display=label,ink=ink,
+                    color_scale=dict(vmin=lo,vmax=hi,center=center,cmap=cmap)))
+            else:
+                if config.get("require_complete"):raise ValueError(f"Missing heatmap pair {xv}, {yv}")
+                gid=f"{prefix}missing-{r}-{c}"
+                label=config.get("missing_label","NA")
+                ink,fill="#485A70","#E9EDF2"
+            patch=Rectangle((c-.5,r-.5),1,1,facecolor=fill,edgecolor="white",linewidth=.7)
+            patch.set_gid(gid+"-cell")
+            ax.add_patch(patch)
+            txt=ax.text(c,r,label,ha="center",va="center",fontsize=8,color=ink)
+            txt.set_gid(gid)
     return trace
 
 
@@ -169,15 +207,19 @@ def _plot_distribution(ax, table: Path, config: dict, prefix: str, palette: list
     required = {x_field, y_field}
     groups: dict[str, list[tuple[int, float]]] = {}
     for line, row in read_table_rows(table, config, required):
+        if row[x_field] is None or not str(row[x_field]).strip():
+            raise ValueError(f"Missing group at source row {line}")
         g = str(row[x_field])
         v = _finite_float(row, y_field, line)
         groups.setdefault(g, []).append((line, v))
     order = config.get("category_order", list(groups.keys()))
+    if not groups or len(order)!=len(groups) or set(order)!=set(groups):
+        raise ValueError("Distribution order must include each group exactly once")
     data = [[v for _, v in groups[g]] for g in order]
     positions = list(range(len(order)))
 
     if kind == "box":
-        bp = ax.boxplot(data, positions=positions, widths=0.52, patch_artist=True, medianprops={"color": "#111827", "lw": 1.6})
+        bp = ax.boxplot(data, showfliers=False, positions=positions, widths=0.52, patch_artist=True, medianprops={"color": "#111827", "lw": 1.6})
         for idx, patch in enumerate(bp["boxes"]):
             patch.set_facecolor(palette[idx % len(palette)])
             patch.set_alpha(0.55)
@@ -290,12 +332,17 @@ def plot_panel(ax, fig, table: Path, config: dict, panel_label: str, preset: dic
     x_positions = sorted({e[0] for ents in series.values() for e in ents})
     spacing = min((b - a for a, b in zip(x_positions, x_positions[1:])), default=1.0)
     bar_w = config.get("bar_width", 0.74 * spacing) / max(1, len(series))
+    if kind in ("bar","barh") and (not math.isfinite(bar_w) or bar_w<=0 or (len(x_positions)>1 and bar_w*len(series)>spacing+1e-10)):
+        raise ValueError("Bar groups overlap or have non-positive width")
     legend_handles = []
     lw = float(preset["line_width"])
 
     for idx, s_name in enumerate(order):
         entries = series[s_name]
-        if kind == "line" and not category:
+        if kind == "line" and config.get("shaded_error"):
+            if not (err_sym or err_bounds) or len(entries)<2 or len({v[0] for v in entries})!=len(entries):
+                raise ValueError("A ribbon requires error data and at least two distinct, unique x positions per series")
+        if kind == "line":
             entries = sorted(entries, key=lambda t: t[0])
         xs, ys, errs, lines, raw_xs, counts = zip(*entries)
         st = styles.get(s_name, {})
@@ -333,7 +380,7 @@ def plot_panel(ax, fig, table: Path, config: dict, panel_label: str, preset: dic
             plot_xs = xs
 
         for xx, yy, span, ln, rx, cnt in zip(plot_xs, ys, errs, lines, raw_xs, counts):
-            err_ids = []
+            err_ids = [f"{prefix}series-{idx+1}-band"] if kind=="line" and config.get("shaded_error") else []
             if span and not (kind == "line" and config.get("shaded_error")):
                 if kind == "barh":
                     eb = ax.errorbar(yy, xx, xerr=[[span[0]], [span[1]]], fmt="none", ecolor="#1F2933", elinewidth=1.0, capsize=2.8, zorder=5)
@@ -374,21 +421,66 @@ def plot_panel(ax, fig, table: Path, config: dict, panel_label: str, preset: dic
     return trace
 
 
-def build_chart(table_path: Path, config_path: Path, out_dir: Path) -> dict:
+def _fit_heatmaps(fig,axes,panels):
+    if not any(p["kind"]=="heatmap" for p in panels):
+        return
+    fig.canvas.draw()
+    for ax,panel in zip(axes.flat,panels):
+        if panel["kind"]!="heatmap":continue
+        labels=[t for t in ax.texts if t.get_gid()]
+        if not labels:continue
+        for size in (8,7.5,7,6.5):
+            for t in labels:t.set_fontsize(size)
+            if all(t.get_window_extent().width<=p.get_window_extent().width*.91 and
+                   t.get_window_extent().height<=p.get_window_extent().height*.86
+                   for p,t in zip(ax.patches,labels)):
+                break
+        else:
+            raise ValueError("Heatmap annotations too dense. Use wider panels, split the matrix or choose a suitable value_fmt.")
+        for angle in ([0,45,90] if "x_rotation" not in panel else [panel["x_rotation"]]):
+            for tick in ax.get_xticklabels():
+                tick.set_rotation(angle)
+                tick.set_horizontalalignment("right" if angle==45 else "center")
+            fig.canvas.draw()
+            boxes=[tick.get_window_extent() for tick in ax.get_xticklabels()]
+            if all(a.x1+1<b.x0 for a,b in zip(boxes,boxes[1:])):break
+        else:
+            raise ValueError("Heatmap column labels overlap. Increase width or adjust x_rotation.")
+        vertical=sorted((t.get_window_extent() for t in ax.get_yticklabels()),key=lambda b:b.y0)
+        if any(a.y1>=b.y0 for a,b in zip(vertical,vertical[1:])):
+            raise ValueError("Heatmap row labels overlap. Increase height or split the matrix.")
+        if any(t.get_window_extent().width>p.get_window_extent().width*.98 or
+               t.get_window_extent().height>p.get_window_extent().height*.93
+               for p,t in zip(ax.patches,labels)):
+            raise ValueError("Heatmap annotations too dense after axis rotation")
+
+
+def build_chart(table_path: Path,config_path: Path,out_dir: Path) -> dict:
+    active=set(plt.get_fignums())
+    try:
+        with matplotlib.rc_context():
+            return _build_chart(table_path,config_path,out_dir)
+    finally:
+        for n in set(plt.get_fignums())-active:plt.close(n)
+
+
+def _build_chart(table_path: Path, config_path: Path, out_dir: Path) -> dict:
     config = json.loads(config_path.read_text(encoding="utf-8-sig"))
     preset = JOURNAL_PRESETS.get(config.get("style_preset", "nature"), JOURNAL_PRESETS["nature"])
     panels = config.get("panels", [config])
     if not (1 <= len(panels) <= 12):
         raise ValueError("Chart figure supports 1 to 12 panels")
     cols = int(config.get("columns", min(2, len(panels))))
+    if not 1<=cols<=12:raise ValueError("Choose 1 to 12 columns")
     rows_n = math.ceil(len(panels) / cols)
 
     needs_cjk = contains_cjk(json.dumps(config, ensure_ascii=False))
     finfo = discover_fonts()
     font_chain = []
-    if needs_cjk:
-        font_chain.extend(finfo["cjk"][:2])
-    font_chain.extend(finfo["latin"][:2])
+    if needs_cjk or finfo["cjk"]:
+        if not needs_cjk:font_chain.append("DejaVu Sans")
+        font_chain.extend(sorted(finfo["cjk"],key=lambda f:f!="Microsoft YaHei")[:2])
+    font_chain.extend(f for f in finfo["latin"][:2] if f not in font_chain)
     for fb in ("DejaVu Sans", "Noto Sans CJK SC", "Arial"):
         if fb not in font_chain:
             font_chain.append(fb)
@@ -445,6 +537,7 @@ def build_chart(table_path: Path, config_path: Path, out_dir: Path) -> dict:
     if footnotes:
         fig.supxlabel("Error bars: " + " | ".join(footnotes), fontsize=max(7.5, base_font - 1.0))
 
+    _fit_heatmaps(fig,axes,panels)
     out_dir.mkdir(parents=True, exist_ok=True)
     stem = config.get("stem", "chart")
     dpi = int(config.get("dpi", 300))

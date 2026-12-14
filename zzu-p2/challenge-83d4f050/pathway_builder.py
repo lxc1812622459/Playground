@@ -73,9 +73,9 @@ def _text(parent: ET.Element, x: float, y: float, content: str, size: float = 12
 
 def _diverging_color(value: float, vmin: float = -2.0, vmax: float = 2.0) -> str:
     """Colorblind-safe blue-white-red diverging ramp for expression log2FC mapping."""
-    if vmax <= vmin:
-        return "#F7F9FB"
-    t = max(-1.0, min(1.0, (2.0 * (value - vmin) / (vmax - vmin)) - 1.0))
+    if not all(math.isfinite(x) for x in (value,vmin,vmax)) or not vmin < 0 < vmax:
+        raise ValueError("Diverging scale requires finite values and min < 0 < max")
+    t=max(-1.,min(1.,value/(vmax if value>=0 else -vmin)))
     if t < 0:
         a = -t
         r = round(247 + (58 - 247) * a)
@@ -87,6 +87,30 @@ def _diverging_color(value: float, vmin: float = -2.0, vmax: float = 2.0) -> str
         g = round(249 + (96 - 249) * a)
         b = round(252 + (77 - 252) * a)
     return f"#{r:02X}{g:02X}{b:02X}"
+
+
+def _sequential_color(value: float, vmin: float = 0.0, vmax: float = 1.0) -> str:
+    """Colorblind-safe light-ice to deep-blue sequential ramp for unidirectional metrics."""
+    if not all(math.isfinite(x) for x in (value, vmin, vmax)) or not vmin < vmax:
+        raise ValueError("Sequential scale requires finite values and min < max")
+    a = max(0.0, min(1.0, (value - vmin) / (vmax - vmin)))
+    r = round(247 + (27 - 247) * a)
+    g = round(249 + (79 - 249) * a)
+    b = round(252 + (138 - 252) * a)
+    return f"#{r:02X}{g:02X}{b:02X}"
+
+
+def _ink_for_fill(hex_color: str) -> str:
+    """Return high-contrast ink (#FFFFFF on dark fills, #132230 on light fills)."""
+    s = (hex_color or "").strip().lstrip("#")
+    if len(s) != 6:
+        return "#132230"
+    try:
+        r, g, b = int(s[0:2], 16) / 255.0, int(s[2:4], 16) / 255.0, int(s[4:6], 16) / 255.0
+    except ValueError:
+        return "#132230"
+    lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return "#FFFFFF" if lum < 0.42 else "#132230"
 
 
 def _draw_stroked_polyline(parent: ET.Element, points: list[tuple[float, float]], color: str, width: float, dash: str) -> None:
@@ -232,20 +256,41 @@ def build_pathway(plan: dict) -> tuple[ET.Element, dict]:
         "warnings": warnings,
     }
 
+    # Compartment y-band map for scientific placement validation & optional auto-box placement
+    compartments = plan.get("compartments", [])
+    comp_bands: dict[str, tuple[float, float]] = {}
+    comp_boxes: dict[str, tuple[float, float, float, float]] = {}
+    for c in compartments:
+        bx = c["box"]
+        comp_bands[c["id"]] = (float(bx[1]), float(bx[1] + bx[3]))
+        comp_boxes[c["id"]] = (float(bx[0]), float(bx[1]), float(bx[2]), float(bx[3]))
+
+    comp_counts: dict[str, int] = {}
     for item in plan.get("entities", []):
         eid = item["id"]
         if not ID_RE.fullmatch(eid) or eid in entities:
             raise ValueError(f"Invalid or duplicate entity ID: {eid}")
-        if not str(item.get("source", "")).strip():
+        src = item.get("source")
+        if not src and item.get("sources"):
+            src = "; ".join(str(s) for s in item["sources"]) if isinstance(item["sources"], list) else str(item["sources"])
+        if not src and item.get("evidence"):
+            src = str(item["evidence"])
+        item["source"] = str(src or "").strip()
+        if not item["source"]:
             raise ValueError(f"Missing source locator for entity: {eid}")
+        if "box" not in item:
+            cid = item.get("compartment", "")
+            idx_in_comp = comp_counts.get(cid, 0)
+            comp_counts[cid] = idx_in_comp + 1
+            cx, cy, cw, ch = comp_boxes.get(cid, (40.0, 90.0, width - 80.0, height - 180.0))
+            col = idx_in_comp % 4
+            row = idx_in_comp // 4
+            ew, eh = (100.0, 82.0) if item.get("type") == "receptor" else (130.0, 48.0)
+            ex = min(cx + cw - ew - 12.0, cx + 36.0 + col * (ew + 44.0))
+            ey = min(cy + ch - eh - 10.0, cy + 28.0 + row * (eh + 26.0))
+            item["box"] = [round(ex, 1), round(ey, 1), ew, eh]
+            warnings.append(f"{eid}: auto-placed inside '{cid or 'canvas'}' (omit 'box' fallback)")
         entities[eid] = item
-
-    # Compartment y-band map for scientific placement validation
-    compartments = plan.get("compartments", [])
-    comp_bands: dict[str, tuple[float, float]] = {}
-    for c in compartments:
-        bx = c["box"]
-        comp_bands[c["id"]] = (float(bx[1]), float(bx[1] + bx[3]))
 
     root = ET.Element(
         f"{{{SVG_NS}}}svg",
@@ -334,12 +379,18 @@ def build_pathway(plan: dict) -> tuple[ET.Element, dict]:
     used_ptms: set[str] = set()
     edge_ids: set[str] = set()
 
+    occupied=[tuple(map(float,e['box'])) for e in entities.values()]
     for idx, edge in enumerate(plan.get("interactions", []), start=1):
         iid = edge.get("id", f"i{idx}")
         if not ID_RE.fullmatch(iid) or iid in edge_ids:
             raise ValueError(f"Invalid or duplicate interaction ID: {iid}")
         edge_ids.add(iid)
-        src_loc = str(edge.get("source", "")).strip()
+        esrc = edge.get("source")
+        if not esrc and edge.get("sources"):
+            esrc = "; ".join(str(s) for s in edge["sources"]) if isinstance(edge["sources"], list) else str(edge["sources"])
+        if not esrc and edge.get("evidence"):
+            esrc = str(edge["evidence"])
+        src_loc = str(esrc or "").strip()
         if not src_loc:
             raise ValueError(f"Missing source locator for interaction: {iid}")
         frm, to = edge["from"], edge["to"]
@@ -409,6 +460,25 @@ def build_pathway(plan: dict) -> tuple[ET.Element, dict]:
                 lx = (pts[best_k][0] + pts[best_k + 1][0]) / 2.0
                 ly = (pts[best_k][1] + pts[best_k + 1][1]) / 2.0 - 4.0
             pw = estimate_text_width_px(lbl, 10.6, bold=True) + 10
+            def clear(cx,cy):
+                left,top=cx-pw/2,cy-10.5
+                return (left>=4 and left+pw<=width-4 and top>=56 and top+16<=height-62
+                        and all(left+pw+2<=x or left>=x+w+2 or top+18<=y or top>=y+h+2 for x,y,w,h in occupied))
+            if not clear(lx,ly) and not edge.get("label_at"):
+                choices=[]
+                for a,b in zip(pts,pts[1:]):
+                    for fraction in (.5,.35,.65,.2,.8):
+                        for dx,dy in [(0,0),(0,-14),(0,14),(-pw/2-5,0),(pw/2+5,0)]:
+                            cx=a[0]+(b[0]-a[0])*fraction+dx
+                            cy=a[1]+(b[1]-a[1])*fraction+dy+2.5
+                            if clear(cx,cy):
+                                choices.append((math.hypot(cx-lx,cy-ly),cx,cy))
+                if choices:
+                    _,lx,ly=min(choices)
+            if not clear(lx,ly):
+                warnings.append(f"{iid}: check label_at for collision or canvas overflow")
+            occupied.append((lx-pw/2,ly-10.5,pw,16))
+            provenance.setdefault("label_positions",{})[iid]=[lx,ly]
             elg = _el(edge_lbl_layer, "g", id=f"interaction-label-group-{iid}")
             _el(elg, "rect", x=f"{lx - pw / 2:g}", y=f"{ly - 10.5:g}", width=f"{pw:g}", height="16", rx="4", fill="#FFFFFF", fill_opacity="0.94", stroke=color, stroke_width="0.7", stroke_opacity="0.45")
             _text(elg, lx, ly + 1, lbl, size=10.6, fill=color, font_weight="bold", text_anchor="middle", id=f"interaction-label-{iid}")
@@ -433,9 +503,12 @@ def build_pathway(plan: dict) -> tuple[ET.Element, dict]:
         fill = ent.get("fill", dfill)
         stroke = ent.get("stroke", dstroke)
 
-        # Data-driven color encoding (e.g., log2FC)
+        # Data-driven color encoding (e.g., log2FC or sequential expression)
         if "value" in ent and data_enc:
-            fill = _diverging_color(float(ent["value"]), vmin, vmax)
+            is_seq = data_enc.get("scale") == "sequential"
+            fill = _sequential_color(float(ent["value"]), vmin, vmax) if is_seq else _diverging_color(float(ent["value"]), vmin, vmax)
+            if not vmin<=float(ent["value"])<=vmax:
+                warnings.append(f"{eid}: value {ent['value']} outside legend limits, color clipped")
             has_data_color = True
 
         eg = _el(
@@ -485,19 +558,24 @@ def build_pathway(plan: dict) -> tuple[ET.Element, dict]:
             # Standard protein capsule
             _el(eg, "rect", x=f"{x:g}", y=f"{y:g}", width=f"{w:g}", height=f"{h:g}", rx="14", fill=fill, stroke=stroke, stroke_width="1.8")
 
-        # Typography (strict italic for genes, upright for proteins/complexes)
+        # Typography (strict italic for genes, upright for proteins/complexes; WCAG auto-contrast & height auto-fit)
         font_style = "italic" if etype == "gene" else "normal"
+        ink = _ink_for_fill(fill)
         fsize = float(ent.get("font_size", 12.8))
-        lbl_lines = wrap_text_lines(ent["label"], max(40.0, w - 16), fsize, bold=True)
         has_subunits = etype == "complex" and bool(ent.get("subunits"))
+        avail_h = 26.0 if has_subunits else (h * 0.34 if etype == "receptor" else (max(20.0, h - 14.0) if etype == "gene" else max(20.0, h - 8.0)))
+        lbl_lines = wrap_text_lines(ent["label"], max(40.0, w - 16), fsize, bold=True)
+        while len(lbl_lines) * (fsize * 1.2) > avail_h and fsize > 9.5:
+            fsize = round(fsize - 0.8, 1)
+            lbl_lines = wrap_text_lines(ent["label"], max(40.0, w - 14), fsize, bold=True)
         cy_base = (y + 22) if has_subunits else (y + h * 0.78 if etype == "receptor" else (y + 10 + (h - 10) / 2.0 if etype == "gene" else y + h / 2.0))
         for li, line in enumerate(lbl_lines):
             ty = cy_base + (li - (len(lbl_lines) - 1) / 2.0) * (fsize * 1.2) + fsize * 0.32
-            _text(eg, x + w / 2.0, ty, line, size=fsize, fill="#132230", font_weight="bold", font_style=font_style, text_anchor="middle", id=f"label-{eid}-{li + 1}")
+            _text(eg, x + w / 2.0, ty, line, size=fsize, fill=ink, font_weight="bold", font_style=font_style, text_anchor="middle", id=f"label-{eid}-{li + 1}")
 
         # Significance star or sub-annotation badge (placed top-left to stay clear of top-right PTM badges)
         if ent.get("significance"):
-            sig_color = "#132230" if "value" in ent else "#B83A2D"
+            sig_color = ink if "value" in ent else "#B83A2D"
             _text(eg, x + 10, y + 14, str(ent["significance"]), size=10.5, fill=sig_color, font_weight="bold", text_anchor="start")
 
         # PTM Badges (P, Ub, Ac, Me, GTP...)
@@ -559,17 +637,23 @@ def build_pathway(plan: dict) -> tuple[ET.Element, dict]:
         cb_x = width - 196
         cb_y = leg_y + 12
         cb_w = 156
-        steps = 16
+        steps = 81
         sw = cb_w / steps
+        is_seq = data_enc.get("scale") == "sequential"
         for i in range(steps):
             val = vmin + (vmax - vmin) * (i / (steps - 1))
-            _el(legend_layer, "rect", x=f"{cb_x + i * sw:g}", y=f"{cb_y:g}", width=f"{sw + 0.5:g}", height="11", fill=_diverging_color(val, vmin, vmax))
+            c = _sequential_color(val, vmin, vmax) if is_seq else _diverging_color(val, vmin, vmax)
+            _el(legend_layer, "rect", x=f"{cb_x + i * sw:g}", y=f"{cb_y:g}", width=f"{sw + 0.5:g}", height="11", fill=c)
         _el(legend_layer, "rect", x=f"{cb_x:g}", y=f"{cb_y:g}", width=f"{cb_w:g}", height="11", fill="none", stroke="#8A9BA8", stroke_width="0.8")
         cb_title = data_enc.get("label", "log2FC")
         _text(legend_layer, cb_x + cb_w / 2.0, cb_y - 3, cb_title, size=9.8, fill="#2A4054", font_weight="bold", text_anchor="middle")
         _text(legend_layer, cb_x, cb_y + 22, f"{vmin:g}", size=9.2, fill="#4A6075", text_anchor="start")
-        _text(legend_layer, cb_x + cb_w / 2.0, cb_y + 22, "0", size=9.2, fill="#4A6075", text_anchor="middle")
-        _text(legend_layer, cb_x + cb_w, cb_y + 22, f"+{vmax:g}" if vmax > 0 else f"{vmax:g}", size=9.2, fill="#4A6075", text_anchor="end")
+        if not is_seq:
+            zero_x=cb_x+cb_w*(-vmin)/(vmax-vmin)
+            provenance["zero_x"]=zero_x
+            _el(legend_layer,"line",x1=zero_x,x2=zero_x,y1=cb_y,y2=cb_y+13,stroke="#263849",stroke_width=.85)
+            _text(legend_layer, zero_x, cb_y + (33 if min(zero_x-cb_x,cb_x+cb_w-zero_x)<25 else 22), "0", size=9.2, fill="#4A6075", text_anchor="middle")
+        _text(legend_layer, cb_x + cb_w, cb_y + 22, f"+{vmax:g}" if (vmax > 0 and not is_seq) else f"{vmax:g}", size=9.2, fill="#4A6075", text_anchor="end")
 
     footer = plan.get("scale_note") or ("Schematic biological pathway — italic: gene, upright: protein" if not needs_cjk else "生物机制示意图（斜体：基因，正体：蛋白/复合物；非物理比例）")
     _text(footer_layer, 24, height - 8, footer, size=9.8, fill="#607385", id="pathway-footer")

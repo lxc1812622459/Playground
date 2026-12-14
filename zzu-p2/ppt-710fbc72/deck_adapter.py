@@ -15,7 +15,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
-from font_utils import best_slide_fonts, contains_cjk, estimate_wrapped_lines
+from font_utils import best_slide_fonts, contains_cjk, discover_fonts, estimate_wrapped_lines
 from native_chart import copy_native_chart
 from template_inspector import EMU_PER_INCH, EMU_PER_PT, _extract_theme
 
@@ -226,6 +226,8 @@ def _resolve_box(slide, prs, field: dict) -> tuple[tuple[int, int, int, int], ob
                 break
         if ph is not None:
             return (ph.left, ph.top, ph.width, ph.height), ph
+        if "box_in" not in field and "box_ratio" not in field:
+            raise ValueError(f"Missing template placeholder {field['idx']}")
     if "box_in" in field:
         x, y, w, h = field["box_in"]
         return (int(Inches(x)), int(Inches(y)), int(Inches(w)), int(Inches(h))), None
@@ -259,7 +261,7 @@ def _crop_pdf_figure(pdf_path: Path, page_no: int, box_pt: list[float], out_png:
     return out_png
 
 
-def _auto_map_source_slide(src_slide, target_slide) -> tuple[list[dict], list[dict]]:
+def _auto_map_source_slide(src_slide, target_slide, prs) -> tuple[list[dict], list[dict]]:
     """Heuristically map source slide shapes onto target layout placeholders by role."""
     phs = list(target_slide.placeholders)
     title_ph = next((p for p in phs if "TITLE" in str(p.placeholder_format.type) and "SUBTITLE" not in str(p.placeholder_format.type)), None)
@@ -271,7 +273,7 @@ def _auto_map_source_slide(src_slide, target_slide) -> tuple[list[dict], list[di
     mapping = []
     omissions = []
     used_idx = set()
-    body_cursor = 0
+
 
     sorted_shapes = sorted(src_slide.shapes, key=lambda s: (s.top, s.left))
     for sh in sorted_shapes:
@@ -291,16 +293,63 @@ def _auto_map_source_slide(src_slide, target_slide) -> tuple[list[dict], list[di
             mapping.append({"shape_id": sh.shape_id, "idx": sub_ph.placeholder_format.idx})
             used_idx.add(sub_ph.placeholder_format.idx)
         elif (sh.has_text_frame or sh.has_table or sh.has_chart or hasattr(sh, "image")):
-            if body_cursor < len(body_phs):
-                idx = body_phs[body_cursor].placeholder_format.idx
-                body_cursor += 1
-                mapping.append({"shape_id": sh.shape_id, "idx": idx})
-                used_idx.add(idx)
-            else:
-                # Overflow visual/text shape gets clean right/bottom ratio box instead of crashing
-                mapping.append({"shape_id": sh.shape_id, "box_ratio": [0.52, 0.22, 0.42, 0.64]})
+            mapping.append({"shape_id": sh.shape_id})
         else:
             omissions.append({"shape_id": sh.shape_id, "name": sh.name, "reason": "decorative_non_content_shape"})
+    pending=[m for m in mapping if "idx" not in m]
+    if len(pending)<=len(body_phs):
+        for m,ph in zip(pending,body_phs):
+            m["idx"]=ph.placeholder_format.idx
+    elif pending:
+        # Split each content slot separately, leaving master gutters intact.
+        slots=[(ph.left,ph.top,ph.width,ph.height) for ph in body_phs]
+        if not slots:
+            top=max([prs.slide_height*.2]+[ph.top+ph.height+Inches(.12) for ph in phs if ph.placeholder_format.idx in used_idx])
+            slots=[(.06*prs.slide_width,top,.88*prs.slide_width,.9*prs.slide_height-top)]
+        offset=0
+        for k,(x,y,w,h) in enumerate(slots):
+            count=len(pending)//len(slots)+int(k<len(pending)%len(slots))
+            if count==1 and body_phs:
+                pending[offset]["idx"]=body_phs[k].placeholder_format.idx
+                offset+=1
+                continue
+            gap=Inches(.16)
+            options=[]
+            for cols in range(1,count+1):
+                rows=(count+cols-1)//cols
+                cw=(w-gap*(cols-1))/cols
+                ch=(h-gap*(rows-1))/rows
+                if cw>=Inches(1.65) and ch>=Inches(.9):
+                    options.append((min(cw/1.6,ch),cols,cw,ch))
+            if not options:
+                # Relax grid floor before failing so dense slides still render cleanly for visual review
+                for cols in range(1, count + 1):
+                    rows = (count + cols - 1) // cols
+                    cw = (w - gap * (cols - 1)) / cols
+                    ch = (h - gap * (rows - 1)) / rows
+                    if cw >= Inches(1.1) and ch >= Inches(0.55):
+                        options.append((min(cw / 1.6, ch), cols, cw, ch))
+                if options:
+                    omissions.append({"shape_id": "auto_grid", "name": f"{count}_objects", "reason": "dense_auto_grid_relaxed_floor"})
+            if not options:
+                raise ValueError("Insufficient template space. Split content or specify transfer.map")
+            _,cols,cw,ch=max(options)
+            shapes={sh.shape_id:sh for sh in src_slide.shapes}
+            objects=[shapes[m["shape_id"]] for m in pending[offset:offset+count]]
+            captions=(count==2*cols and all(sh.has_text_frame and len(sh.text)<=38 and "\n" not in sh.text for sh in objects[:cols])
+                      and all(hasattr(sh,"image") or sh.has_chart for sh in objects[cols:]))
+            for j,m in enumerate(pending[offset:offset+count]):
+                m["box_ratio"]=[(x+j%cols*(cw+gap))/prs.slide_width,(y+j//cols*(ch+gap))/prs.slide_height,cw/prs.slide_width,ch/prs.slide_height]
+                if captions:
+                    cap=min(ch,Inches(.68))
+                    if j<cols:
+                        m["caption"]=True
+                        m["box_ratio"][1]=(y+Inches(.10))/prs.slide_height
+                        m["box_ratio"][3]=(cap-Inches(.10))/prs.slide_height
+                    else:
+                        m["box_ratio"][1]=(y+cap+gap)/prs.slide_height
+                        m["box_ratio"][3]=(h-cap-gap)/prs.slide_height
+            offset+=count
     return mapping, omissions
 
 
@@ -343,14 +392,53 @@ def _apply_footer_and_numbers(prs: Presentation, footer_text: str | None, slide_
                 _write_paragraphs(tb.text_frame, [{"text": label, "align": "right"}], tb.width, tb.height, 10.0, 9.5, latin_font, cjk_font, color_rgb=muted_rgb)
 
 
+def _clear_slides(prs: Presentation) -> int:
+    sld_ids = prs.slides._sldIdLst
+    removed = 0
+    for sld in list(sld_ids):
+        prs.part.drop_rel(sld.rId)
+        sld_ids.remove(sld)
+        removed += 1
+    return removed
+
+
+def _cleanup_empty_placeholders(slide) -> int:
+    removed = 0
+    for ph in list(slide.placeholders):
+        ptype = str(ph.placeholder_format.type)
+        if any(k in ptype for k in ("FOOTER", "SLIDE_NUMBER", "DATE")):
+            continue
+        if ph.has_text_frame and not ph.text_frame.text.strip():
+            parent = ph._element.getparent()
+            if parent is not None:
+                parent.remove(ph._element)
+                removed += 1
+    return removed
+
+
 def build_deck(plan: dict, material_root: Path, output_pptx: Path) -> dict:
     base_rel = plan.get("base")
+    base_slides_cleared = 0
     if base_rel:
         base_path = (material_root / base_rel).resolve()
         if not base_path.is_file():
             raise ValueError(f"Base template/deck not found: {base_rel}")
         prs = Presentation(base_path)
-        orig_slide_xml = [etree.tostring(s._element, method="c14n") for s in prs.slides]
+        has_page_edits = any("page" in p for p in plan.get("pages", []))
+        should_clear = bool(plan.get("clear_base_slides")) or (
+            not plan.get("keep_base_slides")
+            and len(prs.slides) > 0
+            and not has_page_edits
+            and (
+                "template" in base_path.name.lower()
+                or ("slide_count" in plan and int(plan["slide_count"]) == len(plan.get("pages", [])))
+            )
+        )
+        if should_clear:
+            base_slides_cleared = _clear_slides(prs)
+            orig_slide_xml = []
+        else:
+            orig_slide_xml = [etree.tostring(s._element, method="c14n") for s in prs.slides]
         base_sha = sha256_file(base_path)
     else:
         prs = Presentation()
@@ -366,11 +454,31 @@ def build_deck(plan: dict, material_root: Path, output_pptx: Path) -> dict:
     muted_rgb = RGBColor(95, 112, 128)
 
     needs_cjk = contains_cjk(json.dumps(plan, ensure_ascii=False))
+    font_info = discover_fonts()
+    installed_low = {f.lower() for f in (font_info.get("latin", []) + font_info.get("cjk", []))}
     rec_latin, rec_cjk = best_slide_fonts(needs_cjk=needs_cjk)
     theme_latin = theme["fonts"].get("minor", {}).get("latin")
     theme_cjk = theme["fonts"].get("minor", {}).get("ea")
-    latin_font = plan.get("latin_font") or theme_latin or rec_latin
-    cjk_font = plan.get("cjk_font") or theme_cjk or rec_cjk
+    font_substitutions: list[dict] = []
+    strict_theme = bool(plan.get("strict_theme_font", False))
+
+    if plan.get("latin_font"):
+        latin_font = plan["latin_font"]
+    elif theme_latin and (strict_theme or not installed_low or theme_latin.lower() in installed_low):
+        latin_font = theme_latin
+    else:
+        latin_font = rec_latin
+        if theme_latin and theme_latin.lower() != latin_font.lower():
+            font_substitutions.append({"role": "latin", "requested": theme_latin, "applied": latin_font, "reason": "not_installed_locally"})
+
+    if plan.get("cjk_font"):
+        cjk_font = plan["cjk_font"]
+    elif theme_cjk and (strict_theme or not installed_low or theme_cjk.lower() in installed_low):
+        cjk_font = theme_cjk
+    else:
+        cjk_font = rec_cjk
+        if theme_cjk and theme_cjk.lower() != cjk_font.lower():
+            font_substitutions.append({"role": "cjk", "requested": theme_cjk, "applied": cjk_font, "reason": "not_installed_locally"})
 
     evidence_map = plan.get("evidence", {})
     warnings: list[str] = []
@@ -410,12 +518,15 @@ def build_deck(plan: dict, material_root: Path, output_pptx: Path) -> dict:
                 pno = len(prs.slides)
 
             omissions_log = []
+            map_list = []
             # Optional migration from a source .pptx slide
             if "transfer" in page_spec:
                 tr = page_spec["transfer"]
                 src_path = (material_root / tr["file"]).resolve()
                 src_prs = Presentation(src_path)
                 src_pno = int(tr["page"])
+                if not 1 <= src_pno <= len(src_prs.slides):
+                    raise ValueError("Invalid transfer page")
                 src_slide = src_prs.slides[src_pno - 1]
 
                 if tr.get("map"):
@@ -430,8 +541,11 @@ def build_deck(plan: dict, material_root: Path, output_pptx: Path) -> dict:
                                 "reason": explicit_omits.get(str(sh.shape_id), "unmapped_decorative_or_replaced"),
                             })
                 else:
-                    map_list, omissions_log = _auto_map_source_slide(src_slide, slide)
+                    map_list, omissions_log = _auto_map_source_slide(src_slide, slide, prs)
 
+                indices=[m["idx"] for m in map_list if "idx" in m]
+                if len(indices)!=len(set(indices)):
+                    raise ValueError("Duplicate transfer placeholder")
                 for m in map_list:
                     sh = next((s for s in src_slide.shapes if s.shape_id == m["shape_id"]), None)
                     if sh is None:
@@ -451,6 +565,9 @@ def build_deck(plan: dict, material_root: Path, output_pptx: Path) -> dict:
                         paras = [{"text": p.text, "level": p.level} for p in sh.text_frame.paragraphs if p.text.strip()]
                         is_title_slot = ph is not None and "TITLE" in str(ph.placeholder_format.type) and "SUBTITLE" not in str(ph.placeholder_format.type)
                         target_pt = 24.0 if is_title_slot else 14.5
+                        if m.get("caption"):
+                            for para in paras:
+                                para.update(bold=True,align="center",space_after_pt=0)
                         min_pt = 16.0 if is_title_slot else 11.0
                         tf = ph.text_frame if (ph is not None and ph.has_text_frame) else slide.shapes.add_textbox(*box).text_frame
                         res = _write_paragraphs(tf, paras, box[2], box[3], target_pt, min_pt, latin_font, cjk_font, bold=is_title_slot)
@@ -543,6 +660,9 @@ def build_deck(plan: dict, material_root: Path, output_pptx: Path) -> dict:
                 if ntf is not None:
                     ntf.text = "\n\n".join(notes_parts)
 
+            if "page" not in page_spec:
+                _cleanup_empty_placeholders(slide)
+
             page_records.append({
                 "page": pno,
                 "role": page_spec.get("role", "content"),
@@ -551,6 +671,7 @@ def build_deck(plan: dict, material_root: Path, output_pptx: Path) -> dict:
                 "sources": sources,
                 "seconds": page_spec.get("seconds"),
                 "omissions": omissions_log,
+                "resolved_map": map_list,
                 "required_labels": page_spec.get("required_labels", []),
             })
 
@@ -612,12 +733,14 @@ def build_deck(plan: dict, material_root: Path, output_pptx: Path) -> dict:
         "case_id": plan.get("case_id", ""),
         "base": base_rel,
         "base_sha256": base_sha,
+        "base_slides_cleared": base_slides_cleared,
         "output": output_pptx.name,
         "output_sha256": sha256_file(output_pptx),
         "slide_count": len(reopened.slides),
         "slide_size_in": [round(reopened.slide_width / EMU_PER_INCH, 3), round(reopened.slide_height / EMU_PER_INCH, 3)],
         "theme_detected": theme,
         "fonts_applied": {"latin": latin_font, "cjk": cjk_font},
+        "font_substitutions": font_substitutions,
         "planned_seconds": sum(durations),
         "untouched_slides_verified": untouched_verified,
         "pages": page_records,

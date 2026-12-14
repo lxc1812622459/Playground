@@ -94,6 +94,8 @@ def best_slide_fonts(needs_cjk: bool = False) -> tuple[str, str]:
     info = discover_fonts()
     latin = info["latin"][0] if info["latin"] else "DejaVu Sans"
     cjk = info["cjk"][0] if info["cjk"] else (latin if not needs_cjk else "Noto Sans CJK SC")
+    if os.name=="nt" and needs_cjk and "Microsoft YaHei" in info["cjk"]:
+        cjk="Microsoft YaHei"
     return latin, cjk
 
 

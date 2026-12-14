@@ -238,6 +238,31 @@ def _detect_needs_cjk(plan: dict) -> bool:
     return contains_cjk(blob)
 
 
+def _param_rows(params,width):
+    lines=[]
+    used=0
+    for p in params:
+        text=str(p)
+        span=estimate_text_width_px(text,10.0,bold=True)+12
+        if span>width-20:raise ValueError(f"Parameter too wide for component: {text}")
+        if not lines or used+span>width-20:
+            lines.append([])
+            used=0
+        lines[-1].append((text,span))
+        used+=span+5
+    return lines
+
+
+def _auto_height(step,w):
+    if step.get("role")=="decision":
+        return max(92,40+26*len(wrap_text_lines(step["label"],w*.62,12.5,bold=True)))
+    fs=float(step.get("font_size",13.5))
+    reserve=max(50,26+len(str(step.get("step_no","")))*8.5+10)
+    titles=wrap_text_lines(step["label"],w-reserve,fs,bold=True)
+    detail=wrap_text_lines(step["detail"],w-24,11) if step.get("detail") else []
+    return max(92,math.ceil(31+1.22*fs*len(titles)+13.5*len(detail)+21*len(_param_rows(step.get('params',[]),w))))
+
+
 def _auto_layout_roadmap(plan: dict) -> tuple[list[dict], list[dict], list[float]]:
     """Compute clean phase swimlanes and step boxes when coordinates are omitted."""
     phases = plan.get("phases", [])
@@ -245,10 +270,14 @@ def _auto_layout_roadmap(plan: dict) -> tuple[list[dict], list[dict], list[float
     orientation = plan.get("orientation", "horizontal")
 
     phase_map = {p["id"]: idx for idx, p in enumerate(phases)}
+    if len(phase_map)!=len(phases) or orientation not in {"horizontal","vertical"}:
+        raise ValueError("Duplicate phase ID or invalid roadmap orientation")
     grouped: dict[str, list[dict]] = {p["id"]: [] for p in phases}
     unassigned: list[dict] = []
     for s in steps:
         pid = s.get("phase")
+        if pid and pid not in grouped:
+            raise ValueError(f"Unknown phase {pid} for {s['id']}")
         if pid in grouped:
             grouped[pid].append(s)
         else:
@@ -261,6 +290,11 @@ def _auto_layout_roadmap(plan: dict) -> tuple[list[dict], list[dict], list[float
     pad_x, pad_y = 28, 76
     col_w, col_gap = 250, 32
     card_w, card_h, card_gap = 216, 92, 26
+    auto=not any("box" in step for step in steps)
+    if auto and orientation=="horizontal" and phases:
+        col_w=max(col_w,(960-2*pad_x-(len(phases)-1)*col_gap)/len(phases))
+        card_w=col_w-34
+    card_h=max([card_h]+[_auto_height(s,card_w) for s in steps if "box" not in s])
     zone_boxes: list[dict] = []
     placed_steps: list[dict] = []
 
@@ -294,31 +328,30 @@ def _auto_layout_roadmap(plan: dict) -> tuple[list[dict], list[dict], list[float
 
     # Vertical swimlanes (phases stacked top to bottom)
     max_cols = max((len(grouped[p["id"]]) for p in phases), default=1)
-    lane_w = max(880, 56 + max_cols * (card_w + 36))
-    lane_h = 158
-    total_w = pad_x * 2 + lane_w
-    total_h = pad_y + len(phases) * (lane_h + 24) + 90
-    for p_idx, phase in enumerate(phases):
-        px = pad_x
-        py = pad_y + p_idx * (lane_h + 24)
-        fill, stroke = PHASE_PALETTE[p_idx % len(PHASE_PALETTE)]
-        zone_boxes.append({
-            "id": phase["id"],
-            "label": phase["label"],
-            "subtitle": phase.get("subtitle", ""),
-            "milestone": phase.get("milestone", ""),
-            "box": [px, py, lane_w, lane_h],
-            "fill": phase.get("fill", fill),
-            "stroke": phase.get("stroke", stroke),
-            "source": phase.get("source", ""),
-        })
-        for c_idx, step in enumerate(grouped[phase["id"]]):
-            item = dict(step)
-            if "box" not in item:
-                sx = px + 26 + c_idx * (card_w + 36)
-                sy = py + 48
-                item["box"] = [sx, sy, card_w, card_h]
+    rail=210 if auto else 0
+    lane_w=max(760,rail+44+max_cols*card_w+max(0,max_cols-1)*36)
+    total_w=pad_x*2+lane_w
+    py=pad_y
+    for p_idx,phase in enumerate(phases):
+        members=grouped[phase["id"]]
+        count=max(1,len(members))
+        cw=(lane_w-rail-44-(count-1)*36)/count if auto else card_w
+        ch=max([92]+[_auto_height(m,cw) for m in members if "box" not in m])
+        title=wrap_text_lines(phase["label"],rail-34,15,bold=True) if auto else []
+        sub=wrap_text_lines(phase.get("subtitle",""),rail-34,11) if auto and phase.get("subtitle") else []
+        milestone=wrap_text_lines(phase.get("milestone",""),rail-34,11,bold=True) if auto and phase.get("milestone") else []
+        lane_h=max(ch+46,62+len(title)*20+(len(sub)+len(milestone))*15) if auto else ch+100
+        fill,stroke=PHASE_PALETTE[p_idx%len(PHASE_PALETTE)]
+        zone_boxes.append(dict(id=phase["id"],label=phase["label"],subtitle=phase.get("subtitle",""),
+            milestone=phase.get("milestone",""),box=[pad_x,py,lane_w,lane_h],fill=phase.get("fill",fill),
+            stroke=phase.get("stroke",stroke),source=phase.get("source",""),
+            rail=rail,rail_lines=[title,sub,milestone]))
+        for j,step in enumerate(members):
+            item=dict(step)
+            item.setdefault("box",[pad_x+rail+22+j*(cw+36),py+((lane_h-ch)/2 if auto else 56),cw,ch])
             placed_steps.append(item)
+        py+=lane_h+26
+    total_h=py+74
     return zone_boxes, placed_steps, [total_w, total_h]
 
 
@@ -326,14 +359,21 @@ def _auto_layout_apparatus(components: list[dict], size: list[float]) -> tuple[l
     """Fill in clean non-overlapping coordinates for any apparatus component missing `box`."""
     placed = []
     missing_idx = 0
+    reserved=[c["box"] for c in components if "box" in c]
+    cell_h=max([96]+[_auto_height(c,220) for c in components if "box" not in c])
     cols = 3
     for comp in components:
         item = dict(comp)
         if "box" not in item:
-            col = missing_idx % cols
-            row = missing_idx // cols
-            item["box"] = [52 + col * 310, 92 + row * 168, 220, 96]
-            missing_idx += 1
+            while True:
+                row,col=divmod(missing_idx,cols)
+                missing_idx+=1
+                x,y=52+col*310,92+row*(cell_h+72)
+                if y>3200:raise ValueError("Not enough free space for automatic placement")
+                if all(x+244<=a or x>=a+b+24 or y+cell_h+24<=v or y>=v+h+24 for a,v,b,h in reserved):
+                    item["box"]=[x,y,220,cell_h]
+                    reserved.append(item["box"])
+                    break
         placed.append(item)
     max_x = max((c["box"][0] + c["box"][2] + 56 for c in placed), default=size[0])
     max_y = max((c["box"][1] + c["box"][3] + 100 for c in placed), default=size[1])
@@ -353,7 +393,7 @@ def build_diagram(plan: dict) -> tuple[ET.Element, dict]:
     if mode == "roadmap" and plan.get("phases") and not zones:
         auto_zones, items, auto_size = _auto_layout_roadmap(plan)
         zones = auto_zones
-        size = plan.get("size") or auto_size
+        size = list(plan.get("size") or auto_size)
     else:
         size = list(plan.get("size", [1120, 660]))
         items, size = _auto_layout_apparatus(raw_items, size)
@@ -455,6 +495,25 @@ def build_diagram(plan: dict) -> tuple[ET.Element, dict]:
             _el(zg, "desc").text = str(zone["source"])
         dash = "6 4" if zone.get("dashed", mode == "apparatus") else None
         _el(zg, "rect", x=f"{zx:g}", y=f"{zy:g}", width=f"{zw:g}", height=f"{zh:g}", rx="10", fill=zfill, stroke=zstroke, stroke_width="1.4", stroke_dasharray=dash)
+        if zone.get("rail"):
+            rail=zone["rail"]
+            _el(zg,"rect",x=zx,y=zy,width=rail,height=zh,rx=10,fill=zstroke,opacity=.09)
+            title,sub,milestone=zone["rail_lines"]
+            base=zy+27
+            for k,ln in enumerate(title):
+                _text(zg,zx+16,base,ln,size=15,fill="#17324F",font_weight="bold",id=f"zone-label-{zid}-{k}")
+                base+=20
+            for ln in sub:
+                _text(zg,zx+16,base,ln,size=11,fill="#395269")
+                base+=15
+            if milestone:
+                base=zy+zh-8-15*len(milestone)
+                _el(zg,"line",x1=zx+16,x2=zx+rail-16,y1=base-13,y2=base-13,stroke=zstroke,stroke_width=.75)
+                for ln in milestone:
+                    _text(zg,zx+16,base+2,ln,size=11,fill="#243D53",font_weight="bold")
+                    base+=15
+            provenance["zones"].append(dict(id=f"zone-{zid}",label=zone["label"],source=zone.get("source",""),box=zone["box"],milestone=zone.get("milestone","")))
+            continue
         # Header band
         _el(zg, "rect", x=f"{zx:g}", y=f"{zy:g}", width=f"{zw:g}", height="30", rx="10", fill=zstroke, opacity="0.14")
         _text(zg, zx + 12, zy + 20, zone["label"], size=13, fill="#13293D", font_weight="bold", id=f"zone-label-{zid}")
@@ -468,6 +527,11 @@ def build_diagram(plan: dict) -> tuple[ET.Element, dict]:
 
     # Draw Connections with obstacle-avoiding orthogonal routing & lane separation
     all_boxes = [tuple(c["box"]) for c in comp_map.values()]
+    for zone in zones:
+        if zone.get("rail"):
+            a,b,_,h=zone["box"]
+            all_boxes.append((a,b,zone["rail"],h))
+    label_obstacles=list(all_boxes)
     used_segments: list[tuple[tuple[float, float], tuple[float, float]]] = []
     used_kinds: set[str] = set()
     conn_ids: set[str] = set()
@@ -534,8 +598,15 @@ def build_diagram(plan: dict) -> tuple[ET.Element, dict]:
                 margin_bottom=72.0,
             )
 
-        for i in range(len(points) - 1):
-            used_segments.append((points[i], points[i + 1]))
+        from routing import _segment_hits_box
+        if len(points)<2 or any(not (0<=x<=width and 0<=y<=height) for x,y in points):
+            raise ValueError(f"Invalid route for {eid}: empty or outside canvas")
+        for p,q in zip(points,points[1:]):
+            if p==q or (abs(p[0]-q[0])>1e-6 and abs(p[1]-q[1])>1e-6):
+                raise ValueError(f"Route {eid} requires distinct orthogonal waypoints")
+            if any(_segment_hits_box(p,q,box) for box in all_boxes):
+                raise ValueError(f"Route {eid} crosses a component; reposition the bend or port")
+            used_segments.append((p,q))
 
         color = edge.get("color", style["color"])
         dash = "4 4" if edge.get("uncertain") else style["dash"]
@@ -577,7 +648,31 @@ def build_diagram(plan: dict) -> tuple[ET.Element, dict]:
                     ly -= 16.0
                 else:
                     ly -= 3.0
+            def free(cx,cy):
+                x0,y0=cx-lw/2,cy-11.5
+                return (x0>=5 and x0+lw<=width-5 and y0>=60 and y0+17<=height-68 and
+                        all(x0+lw+3<=x or x+w+3<=x0 or y0+20<=y or y+h+3<=y0 for x,y,w,h in label_obstacles))
+            leader=None
+            if not free(lx,ly) and not edge.get("label_at"):
+                candidates=[]
+                for u,v in zip(points,points[1:]):
+                    for ratio in (.5,.25,.75,.1,.9):
+                        for dx,dy in ((0,0),(0,-14),(0,14),(0,-25),(0,25),(0,-38),(0,38),(0,-52),(0,52),(0,-64),(0,64),(lw/2+6,0),(-lw/2-6,0)):
+                            cx=u[0]+ratio*(v[0]-u[0])+dx
+                            cy=u[1]+ratio*(v[1]-u[1])+dy+3
+                            if free(cx,cy):
+                                candidates.append((math.hypot(cx-lx,cy-ly),cx,cy,cx-dx,cy-dy-3))
+                if candidates:
+                    _,lx,ly,tx,ty=min(candidates)
+                    if math.hypot(lx-tx,ly-3-ty)>24 and not any(_segment_hits_box((tx,ty),(lx,ly-3),b) for b in all_boxes):
+                        leader=(tx,ty)
+            if not free(lx,ly):
+                warnings.append(f"Check label_at for {eid}: possible overlap or clipping")
+            label_obstacles.append((lx-lw/2,ly-11.5,lw,17))
+            provenance.setdefault("label_boxes",{})[eid]=label_obstacles[-1]
             elg = _el(edge_label_layer, "g", id=f"link-label-group-{eid}")
+            if leader:
+                _el(elg,"line",x1=leader[0],y1=leader[1],x2=lx,y2=ly-3,stroke=color,stroke_width=.9,stroke_dasharray="2 3")
             _el(elg, "rect", x=f"{lx - lw / 2:g}", y=f"{ly - 11.5:g}", width=f"{lw:g}", height="17", rx="4", fill="#FFFFFF", fill_opacity="0.95", stroke=color, stroke_width="0.7", stroke_opacity="0.45")
             _text(elg, lx, ly + 1, edge_label, size=11.2, fill=color, font_weight="bold", text_anchor="middle", id=f"link-label-{eid}")
 
@@ -614,6 +709,8 @@ def build_diagram(plan: dict) -> tuple[ET.Element, dict]:
         _el(cg, "desc").text = src
 
         if role == "decision":
+            if item.get("params") or item.get("detail"):
+                raise ValueError(f"Place decision details and parameters in a separate annotation for {cid}")
             mx, my = x + w / 2, y + h / 2
             _el(
                 cg,
@@ -653,6 +750,11 @@ def build_diagram(plan: dict) -> tuple[ET.Element, dict]:
             params = item.get("params", [])
             sub_text = item.get("detail", "")
             sub_lines = wrap_text_lines(sub_text, w - 24, 11.0) if sub_text else []
+            # Guard against long labels overflowing fixed-height boxes
+            avail_title_h = max(18.0, h - (10.0 + len(sub_lines) * 14.0 + (22.0 if params else 0.0)))
+            while len(title_lines) * (title_size * 1.25) > avail_title_h and title_size > 9.5:
+                title_size = round(title_size - 0.8, 1)
+                title_lines = wrap_text_lines(item["label"], avail_w, title_size, bold=True)
 
             # Compute vertical placement cleanly
             if not sub_lines and not params and not has_icon and not item.get("step_no"):
@@ -665,25 +767,27 @@ def build_diagram(plan: dict) -> tuple[ET.Element, dict]:
                 for li, line in enumerate(title_lines):
                     _text(cg, text_left, cur_y, line, size=title_size, fill="#132230", font_weight="bold", id=f"label-{cid}-{li + 1}")
                     cur_y += title_size * 1.22
-                max_sub_y = (y + h - 25) if params else (y + h - 8)
-                cur_y += 1
-                for sl in sub_lines[:3]:
-                    if cur_y > max_sub_y:
-                        warnings.append(f"Detail text clipped slightly inside {cid}; consider increasing box height")
-                        break
-                    _text(cg, x + 14, cur_y, sl, size=10.6, fill="#3D5266")
-                    cur_y += 13.5
-                if params:
-                    px_cur = x + 12
-                    py_chip = min(max(cur_y, y + h - 23), y + h - 21)
-                    for param in params:
-                        ptxt = str(param)
-                        pw = estimate_text_width_px(ptxt, 10.0, bold=True) + 12
-                        if px_cur + pw > x + w - 6:
-                            break
-                        _el(cg, "rect", x=f"{px_cur:g}", y=f"{py_chip:g}", width=f"{pw:g}", height="17", rx="4", fill="#FFFFFF", stroke=accent, stroke_width="0.9", stroke_opacity="0.55")
-                        _text(cg, px_cur + pw / 2, py_chip + 12, ptxt, size=10.0, fill=accent, font_weight="bold", text_anchor="middle")
-                        px_cur += pw + 5
+                chips=_param_rows(params,w)
+                max_sub_y=y+h-8-21*len(chips)
+                cur_y+=1
+                bottom=cur_y-1-title_size*1.22
+                if item.get("step_no") and sub_lines:bottom+=4
+                if bottom>max_sub_y:
+                    raise ValueError(f"Enlarge component {cid} for title and parameters")
+                if sub_lines:
+                    available=max_sub_y-bottom
+                    pitch=min(13.5,available/len(sub_lines))
+                    if pitch<10.8:
+                        raise ValueError(f"Enlarge component {cid} to preserve all detail lines")
+                    for k,sl in enumerate(sub_lines):
+                        _text(cg,x+14,bottom+(k+1)*pitch,sl,size=min(10.6,pitch*.87),fill="#3D5266",id=f"detail-{cid}-{k+1}")
+                for row_index,chip_row in enumerate(chips):
+                    px_cur=x+12
+                    py_chip=y+h-23-(len(chips)-row_index-1)*21
+                    for ptxt,pw in chip_row:
+                        _el(cg,"rect",x=f"{px_cur:g}",y=f"{py_chip:g}",width=f"{pw:g}",height="17",rx="4",fill="#FFFFFF",stroke=accent,stroke_width="0.9",stroke_opacity="0.55")
+                        _text(cg,px_cur+pw/2,py_chip+12,ptxt,size=10,fill=accent,font_weight="bold",text_anchor="middle")
+                        px_cur+=pw+5
 
         provenance["components"].append({
             "id": f"component-{cid}",
@@ -691,6 +795,7 @@ def build_diagram(plan: dict) -> tuple[ET.Element, dict]:
             "label": item["label"],
             "step_no": item.get("step_no"),
             "params": item.get("params", []),
+            "detail": item.get("detail",""),
             "box": item["box"],
             "source": src,
             "status": item.get("status", "supported"),

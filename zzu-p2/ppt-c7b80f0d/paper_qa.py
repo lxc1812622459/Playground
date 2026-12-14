@@ -216,6 +216,19 @@ def audit_paper_deck(
         if len(meta.get("pages", [])) >= 4 and not ({"results", "conclusion"} & roles):
             warnings.append(f"Storyline roles {sorted(roles)} may be missing results/conclusion slides")
         for pg in meta.get("pages", []):
+            page_number = pg.get("page",0)
+            if not 1 <= page_number <= len(prs.slides):
+                errors.append(f"Invalid mapped page {page_number}")
+                continue
+            for fact in pg.get("facts",[]):
+                page = prs.slides[page_number-1]
+                visible = [s.text for s in page.shapes if s.has_text_frame]
+                visible.extend(c.text for s in page.shapes if s.has_table for c in s.table.iter_cells())
+                from fact_check import contains,in_table
+                if fact.get("table_cell") and not in_table(page,fact["table_cell"],fact["literal"]):
+                    errors.append(f"Slide {page_number}: wrong or ambiguous fact cell {fact['table_cell']}")
+                if fact["source"] not in pg["sources"] or not any(contains(t,fact["literal"]) for t in visible):
+                    errors.append(f"Slide {page_number}: cited fact missing from native text or table: {fact['literal']}")
             if not pg.get("claim") or not pg.get("sources"):
                 errors.append(f"Slide {pg.get('page')} missing claim or source provenance in .sources.json")
             if pg.get("required_labels"):
@@ -231,7 +244,8 @@ def audit_paper_deck(
             for pno, labels in req_labels_by_page.items():
                 if 1 <= pno <= len(doc):
                     ptxt = _norm(doc[pno - 1].get_text("text") or "")
-                    miss = [lb for lb in labels if _norm(lb) not in ptxt]
+                    from fact_check import contains
+                    miss = [lb for lb in labels if not contains(doc[pno-1].get_text(),lb)]
                     if miss:
                         errors.append(f"Slide {pno} missing required PDF labels: {miss}")
 

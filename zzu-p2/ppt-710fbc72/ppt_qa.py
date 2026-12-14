@@ -31,6 +31,19 @@ def _boxes_overlap(a: tuple[int, int, int, int], b: tuple[int, int, int, int], m
     return ax0 < bx1 and bx0 < ax1 and ay0 < by1 and by0 < ay1
 
 
+def layout_signature(layout):
+    """Compare inherited theme and layout content independently of package part filenames."""
+    import hashlib
+    from lxml import etree
+    from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+    master = layout.slide_master
+    theme = master.part.part_related_by(RT.THEME)
+    def canonical(part):
+        xml = etree.fromstring(part.blob)
+        return hashlib.sha256(etree.tostring(xml,method="c14n")).hexdigest()
+    return (canonical(layout.part), canonical(master.part), canonical(theme))
+
+
 def audit_deck(
     pptx_path: Path,
     template_path: Path | None = None,
@@ -52,6 +65,7 @@ def audit_deck(
 
     # Gate 2 & 3: Template master/layout & aspect ratio fidelity
     template_layouts: set[str] = set()
+    signatures = set()
     if template_path and template_path.is_file():
         tpl = Presentation(template_path)
         if abs(tpl.slide_width - sw) > 50000 or abs(tpl.slide_height - sh) > 50000:
@@ -62,6 +76,7 @@ def audit_deck(
         for m in tpl.slide_masters:
             for ly in m.slide_layouts:
                 template_layouts.add(ly.name)
+                signatures.add(layout_signature(ly))
 
     slide_reports = []
     title_tops_in: list[float] = []
@@ -75,6 +90,8 @@ def audit_deck(
             blank_layout_count += 1
         if template_layouts and ly_name not in template_layouts:
             warnings.append(f"Slide {pno}: layout '{ly_name}' not found in target template layouts")
+        elif signatures and layout_signature(slide.slide_layout) not in signatures:
+            warnings.append(f"Slide {pno}: same layout name but different layout, master or theme XML; verify template inheritance")
 
         content_boxes: list[tuple[str, tuple[int, int, int, int]]] = []
         s_overlaps = []

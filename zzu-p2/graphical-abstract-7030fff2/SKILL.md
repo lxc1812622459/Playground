@@ -70,3 +70,23 @@ Dependencies: Python 3.10+, `PyMuPDF`, `lxml`, `Pillow`.
 ```sh
 python3 "$S/self_test.py" /app/work/selftest_ga
 ```
+
+## 本版核对方法
+
+同一单位下的正负值共用零线，条长与绝对值成正比，零值只保留标注。每行可用 source 补充单独的数据出处。对照输入 0、−3、6，零值条长为 0，负值在零线左侧。图框空间不足时扩大面板或精简行数。
+
+以上对照采用本地合成数据，正式评测由平台独立完成。
+
+## 导出后逐页检查
+
+运行 python render_review.py 成品.pdf，或查看导出报告 render_review。按页码和坐标复查越界、缺字、文字重叠和后绘制图片遮挡。遇到 review 时对照 PNG 核实，修复后重导。无可检索文字时人工逐项核对标签。no_flags 仅代表未触发几何检查，仍需核查数据和视觉效果。
+
+### 分段文字编辑
+
+局部修改先定位 id，记录原文和 preserve_ids，修改后检查差异图。保留上下标、单位及样式。跨格式的替换应分开指定各 tspan，已有独立纵坐标的多行文本可按原行数逐行替换。
+
+检查 bar_values 的原始值、单位和来源。长说明按版面换行，放不下时精简措辞或调整画布，保留原始数字、统计条件和限制。
+
+## 交付前复核
+
+按工作单填写 result.json 后运行 python preflight.py /input/case.json /app/output/result.json。artifacts 内的文件会自动核对；其他位置的交付物在命令末尾逐个追加相对路径。缺文件、打不开或合同字段错误时，修正后重跑。若状态为 review，逐项核实 manual_review。valid 仅指已实现的检查通过，另需核对自然语言要求、图文可读性和原始证据。文件哈希只证明文件身份。

@@ -32,6 +32,15 @@ def run_all(out_dir: Path) -> dict:
     tpl = out_dir / "template_16x9.pptx"
     prs = Presentation()
     prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
+    # Size the synthetic template itself for widescreen before using it.
+    for index in (0,1,5):
+        for ph in prs.slide_layouts[index].placeholders:
+            if ph.placeholder_format.idx in (0,1):
+                top,height=ph.top,ph.height
+                ph.left=Inches(.62)
+                ph.top=top
+                ph.height=height
+                ph.width=Inches(12.09)
     prs.save(tpl)
 
     src_txt = out_dir / "source_talk_example.txt"
@@ -39,7 +48,7 @@ def run_all(out_dir: Path) -> dict:
 
     plan = {
         "case_id": "demo-talk-org-001",
-        "title": "Dual-Salt Electrolyte for Dendrite-Free Lithium-Metal Batteries",
+        "title": "Capacity retention in lithium-metal cells",
         "goal": "5-minute thesis committee defense of core SEI mechanism and cycling stability",
         "audience": "committee",
         "max_seconds": 300,
@@ -51,10 +60,10 @@ def run_all(out_dir: Path) -> dict:
         "speaker_sheet": True,
         "evidence": {
             "E1": {"file": src_txt.name, "locator": {"lines": [2, 2]}, "quote": "below 70% within 80 cycles"},
-            "E2": {"file": src_txt.name, "locator": {"lines": [3, 3]}, "quote": "LiFSI + LiDFOB, 1.2 M"},
-            "E3": {"file": src_txt.name, "locator": {"lines": [4, 4]}, "quote": "91.4% capacity after 300 cycles"},
-            "E4": {"file": src_txt.name, "locator": {"lines": [5, 5]}, "quote": "Nyquist spectra across -20 C to 60 C"},
-            "E5": {"file": src_txt.name, "locator": {"lines": [6, 6]}, "quote": "gas evolution requires long-term pouch-cell testing"},
+            "E2": {"file": src_txt.name, "locator": {"lines": [3, 3]}, "quote": "LiFSI + LiDFOB, 1.2 M) forms an inorganic-rich LiF/B-O SEI layer verified by XPS"},
+            "E3": {"file": src_txt.name, "locator": {"lines": [4, 4]}, "quote": "91.4% capacity after 300 cycles at 1C (n=4 cells, p < 0.001 vs 64.2% carbonate control"},
+            "E4": {"file": src_txt.name, "locator": {"lines": [5, 5]}, "quote": "Nyquist spectra across -20 C to 60 C (Fig. S3) and 12-step solvent purification protocol."},
+            "E5": {"file": src_txt.name, "locator": {"lines": [6, 6]}, "quote": "High-temperature storage (>60 C) gas evolution requires long-term pouch-cell testing"},
         },
         "selection_log": [
             {"decision": "kept", "item": "Dual-salt SEI composition & 300-cycle 91.4% vs 64.2% control", "rationale": "Directly answers committee rigor on mechanism and controlled cycling evidence", "source": "E2, E3"},
@@ -62,24 +71,116 @@ def run_all(out_dir: Path) -> dict:
             {"decision": "omitted", "item": "12-step routine solvent purification protocol", "rationale": "Standard lab procedure; out of scope for 5-min defense", "source": "E4"},
         ],
         "qa_bank": [
-            {"category": "mechanism", "question": "How do you confirm LiF/B-O SEI formation?", "answer": "Confirmed by XPS depth profiling (Fig. 1).", "slide_ref": "Slide 2", "source": "E2"},
-            {"category": "data_stats", "question": "How many independent cells were cycled?", "answer": "n=4 independent full cells with p < 0.001 vs carbonate control.", "slide_ref": "Slide 3", "source": "E3"},
-            {"category": "baseline_control", "question": "What was the baseline control retention?", "answer": "Carbonate control dropped to 64.2% at 300 cycles (below 70% by 80 cycles).", "slide_ref": "Slide 3", "source": "E1, E3"},
-            {"category": "limitations", "question": "What happens during high-temperature storage?", "answer": "Gas evolution above 60 C requires dedicated pouch-cell validation.", "slide_ref": "Slide 4 & Backup Slide 5", "source": "E5"},
+            {"category": "mechanism", "question": "How do you confirm LiF/B-O SEI formation?", "answer": "The authors report XPS evidence (Fig. 1).", "slide_ref": "Slide 2", "source": "E2"},
+            {"category": "data_stats", "question": "How many independent cells were cycled?", "answer": "The report gives n=4 cells and p < 0.001 against the carbonate control.", "slide_ref": "Slide 3", "source": "E3"},
+            {"category": "baseline_control", "question": "What was the baseline control retention?", "answer": "The carbonate control retained 64.2% at 300 cycles.", "slide_ref": "Slide 3", "source": "E1, E3"},
+            {"category": "limitations", "question": "What happens during high-temperature storage?", "answer": "Gas evolution above 60 C requires dedicated pouch-cell validation.", "slide_ref": "Slide 4", "source": "E5"},
         ],
-        "pages": [
-            {"role": "title", "layout": [0, 0], "claim": "Dual-salt SEI enables 300-cycle dendrite-free Li-metal full cells", "evidence_strength": "context", "sources": ["E1", "E3"], "seconds": 30, "fields": [{"idx": 0, "paragraphs": ["Dual-Salt Electrolyte for Li-Metal Batteries"]}, {"idx": 1, "paragraphs": ["5-Min Committee Defense · Synthetic Demo"]}], "notes": "Good afternoon committee members. In five minutes I will present how a dual-salt SEI resolves rapid lithium dendrite failure."},
-            {"role": "method", "layout": [0, 1], "claim": "1.2 M LiFSI + LiDFOB builds an inorganic LiF/B-O SEI layer (Fig. 1)", "evidence_strength": "supporting", "sources": ["E1", "E2"], "seconds": 80, "fields": [{"idx": 0, "paragraphs": ["Bottleneck & Dual-Salt SEI Strategy"]}, {"idx": 1, "paragraphs": ["Bottleneck: carbonate cells drop below 70% within 80 cycles", "Design: 1.2 M LiFSI + LiDFOB forms inorganic-rich LiF/B-O SEI", "Verification: XPS confirms uniform interfacial chemistry (Fig. 1)"]}], "notes": "Rather than spending time on generic battery history, notice the sharp failure point at 80 cycles. Adding LiDFOB alongside LiFSI tunes the solvation shell so an inorganic LiF and boron-oxygen rich interphase forms early."},
-            {"role": "results", "layout": [0, 5], "claim": "Full cells retain 91.4% at 300 cycles vs 64.2% control (n=4, p<0.001)", "evidence_strength": "direct_empirical", "sources": ["E3"], "seconds": 110, "fields": [{"idx": 0, "paragraphs": ["Controlled Full-Cell Cycling Results (Fig. 2 & Table 1)"]}, {"box_ratio": [0.06, 0.24, 0.88, 0.36], "table": [["Electrolyte", "300-Cycle Retention (1C)", "Replicates", "Significance"], ["Carbonate Control", "64.2%", "n = 4", "Baseline"], ["1.2 M LiFSI + LiDFOB", "91.4%", "n = 4", "p < 0.001"]]}, {"box_ratio": [0.06, 0.65, 0.88, 0.20], "paragraphs": ["+27.2 percentage-point retention gain across 300 cycles at 1C rate"]}], "notes": "Here is our primary empirical evidence across four replicate full cells. Against the matched carbonate baseline at 64.2 percent, the dual-salt system holds 91.4 percent capacity at 300 cycles with p below 0.001."},
-            {"role": "conclusion", "layout": [0, 1], "claim": "Proven 300-cycle stability; >60 C gas evolution remains open", "evidence_strength": "limitation", "sources": ["E3", "E5"], "seconds": 60, "fields": [{"idx": 0, "paragraphs": ["Conclusions & Honest Limitations"]}, {"idx": 1, "paragraphs": ["Contribution: inorganic LiF/B-O SEI delivers 91.4% 300-cycle retention", "Limitation: >60 C storage gassing requires pouch-cell validation", "Backup Slide 5 holds full -20 C to 60 C Nyquist impedance details"]}], "notes": "To summarize for the committee, the interfacial mechanism clearly extends cycling life, while elevated-temperature gassing in pouch cells is our explicit next validation step. Thank you."},
-            {"role": "backup", "layout": [0, 1], "claim": "Backup: Wide-temperature Nyquist impedance (-20 C to 60 C, Fig. S3)", "evidence_strength": "supporting", "sources": ["E4"], "seconds": 0, "fields": [{"idx": 0, "paragraphs": ["Backup Slide: Temperature-Dependent Impedance (Fig. S3)"]}, {"idx": 1, "paragraphs": ["Deferred from main 5-min talk to protect pacing", "Covers -20 C to 60 C Nyquist spectra for Q&A electrochemistry follow-ups"]}], "notes": "Backup reference if committee asks about low- or high-temperature interfacial resistance."},
-        ],
+        "pages": [{'role': 'title',
+          'layout': [0, 0],
+          'claim': 'Full cells retained 91.4% capacity after 300 cycles',
+          'evidence_strength': 'context',
+          'sources': ['E1', 'E3'],
+          'seconds': 30,
+          'fields': [{'idx': 0,
+                      'paragraphs': ['Dual-Salt Electrolyte for Li-Metal Batteries'],
+                      'font_size_pt': 38,
+                      'color': '#14354F'},
+                     {'idx': 1,
+                      'paragraphs': ['5-Min Committee Defense · Synthetic Demo'],
+                      'font_size_pt': 20,
+                      'color': '#305B73'}],
+          'notes': 'I will compare reported capacity retention and identify the storage tests still needed.'},
+         {'role': 'method',
+          'layout': [0, 1],
+          'claim': '1.2 M LiFSI + LiDFOB builds an inorganic LiF/B-O SEI layer (Fig. 1)',
+          'evidence_strength': 'supporting',
+          'sources': ['E1', 'E2'],
+          'seconds': 80,
+          'fields': [{'idx': 0, 'paragraphs': ['Why compare the two electrolytes?'], 'font_size_pt': 30, 'color': '#14354F'}],
+          'notes': 'The source links dendritic growth to capacity loss. XPS addresses the composition of the surface layer. '
+                   'Cycling tests address the separate question of capacity retention.',
+          'evidence_rows': [{'source': 'E1',
+                             'label': 'Capacity loss',
+                             'text': 'The authors report capacity falling below 70% within 80 cycles.',
+                             'literals': ['70%', '80 cycles']},
+                            {'source': 'E2',
+                             'label': 'Dual salts',
+                             'text': 'The formulation combines LiFSI + LiDFOB at 1.2 M.',
+                             'literals': ['1.2 M']},
+                            {'source': 'E2',
+                             'label': 'XPS',
+                             'text': 'The authors used XPS to identify an inorganic-rich LiF/B-O surface layer.',
+                             'literals': []}]},
+         {'role': 'results',
+          'layout': [0, 5],
+          'claim': 'Full cells retain 91.4% at 300 cycles vs 64.2% control (n=4, p<0.001)',
+          'evidence_strength': 'direct_empirical',
+          'sources': ['E2', 'E3'],
+          'changes_from_data':[dict(kind="percentage_points",before=dict(source="E3",literal="64.2%"),after=dict(source="E3",literal="91.4%"))],
+          'seconds': 110,
+          'fields': [{'idx': 0,
+                      'paragraphs': ['Capacity retention rose by 27.2 percentage points'],
+                      'font_size_pt': 30,
+                      'color': '#14354F'},
+                     {'box_ratio': [0.06, 0.24, 0.88, 0.36],
+                      'table': [['Electrolyte', '300-Cycle Retention (1C)', 'Replicates', 'Significance'],
+                                ['Carbonate Control', '64.2%', 'Not specified', 'Baseline'],
+                                ['1.2 M LiFSI + LiDFOB', '91.4%', 'n = 4', 'p < 0.001']],
+                      'font_size_pt': 16,
+                      'column_ratios': [0.33, 0.3, 0.17, 0.2]},
+                     {'box_ratio': [0.06, 0.65, 0.88, 0.2],
+                      'paragraphs': ['At 300 cycles and 1C, the difference was 91.4% − 64.2% = 27.2 percentage points.'],
+                      'font_size_pt': 19}],
+          'notes': 'The report gives n=4 cells without a separate control count. Both retention values refer to 300 cycles at '
+                   '1C. The difference is expressed in percentage points.'},
+         {'role': 'conclusion',
+          'layout': [0, 1],
+          'claim': 'Proven 300-cycle stability; >60 C gas evolution remains open',
+          'evidence_strength': 'limitation',
+          'sources': ['E3', 'E5', 'E4'],
+          'seconds': 60,
+          'fields': [{'idx': 0,
+                      'paragraphs': ['What remains open after the cycling test?'],
+                      'font_size_pt': 30,
+                      'color': '#14354F'}],
+          'notes': 'Cycling and storage answer different questions. The authors still call for long-term pouch-cell tests '
+                   'above 60 C.',
+          'evidence_rows': [{'source': 'E3',
+                             'label': '91.4%',
+                             'text': 'Capacity retention after 300 cycles at 1C supports the cycling result.',
+                             'literals': ['91.4%', '300 cycles']},
+                            {'source': 'E5',
+                             'label': '>60 C',
+                             'text': 'High-temperature storage still requires long-term gas evolution testing.',
+                             'literals': ['>60 C']},
+                            {'source': 'E4',
+                             'label': 'Impedance',
+                             'text': 'The supplementary measurements cover -20 C to 60 C.',
+                             'literals': ['-20 C', '60 C']}]},
+         {'role': 'backup',
+          'layout': [0, 1],
+          'claim': 'Backup: Wide-temperature Nyquist impedance (-20 C to 60 C, Fig. S3)',
+          'evidence_strength': 'supporting',
+          'sources': ['E4'],
+          'seconds': 0,
+          'fields': [{'idx': 0, 'paragraphs': ['Backup material for the committee'], 'font_size_pt': 30, 'color': '#14354F'}],
+          'notes': 'Backup reference if committee asks about low- or high-temperature interfacial resistance.',
+          'evidence_rows': [{'source': 'E4',
+                             'label': 'Fig. S3',
+                             'text': 'The source identifies Nyquist spectra from -20 C to 60 C but supplies no plotted values.',
+                             'literals': ['-20 C', '60 C']},
+                            {'source': 'E4',
+                             'label': 'Purification',
+                             'text': 'The summary mentions a 12-step solvent purification protocol.',
+                             'literals': ['12-step']}]}],
     }
 
     t_audit = audit_talk_plan(plan)
     assert t_audit["status"] == "pass", f"Talk planner audit failed: {t_audit}"
     exported_docs = export_talk_artifacts(plan, t_audit, out_dir)
 
+    (out_dir/"example-plan.json").write_text(json.dumps(plan,ensure_ascii=False,indent=2),encoding="utf8")
     pptx_path = out_dir / "talk_deck.pptx"
     build_deck(plan, out_dir, pptx_path)
     rend = render_deck(pptx_path, out_dir / "render_talk", dpi=130)

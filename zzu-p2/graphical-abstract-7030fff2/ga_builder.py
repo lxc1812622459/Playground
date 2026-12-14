@@ -60,21 +60,39 @@ def _draw_mini_bars(parent: ET.Element, x: float, y: float, w: float, h: float, 
     if title:
         _text(g, x + 12, cur_y, title, size=11.0, fill="#1E354D", font_weight="bold")
         cur_y += 14
-    max_val = max(float(b["value"]) for b in bars) or 1.0
+    values = [float(b["value"]) for b in bars]
+    if not all(math.isfinite(v) for v in values):
+        raise ValueError("Mini-chart requires finite values")
+    low, high = min(0.0, min(values)), max(0.0, max(values))
     unit = chart.get("unit", "")
-    row_h = min(28.0, (y + h - cur_y - 10) / max(1, len(bars)))
-    lbl_w = min(w * 0.34, 108.0)
-    bar_max_w = max(40.0, w - lbl_w - 72.0)
+    row_h = min(82.0, (y + h - cur_y - 10) / max(1, len(bars)))
+    cur_y+=max(0,(y+h-cur_y-10-row_h*len(bars))/2)
+    val_width=max(estimate_text_width_px(f"{b['value']}{unit}",10.2,bold=True) for b in bars)+20
+    lbl_w=min(w*.43,max(54,max(estimate_text_width_px(str(b["label"]),10.2,bold=True) for b in bars)+20))
+    bar_max_w=w-lbl_w-val_width
+    label_lines=[wrap_text_lines(str(b["label"]),lbl_w-18,10.2,bold=True) for b in bars]
+    if any(len(lines)*12+2>row_h or any(estimate_text_width_px(t,10.2,bold=True)>lbl_w-14 for t in lines) for lines in label_lines):
+        raise ValueError("Mini-chart label too long; increase panel space or shorten the label")
+    if row_h < 15 or bar_max_w < 24:
+        raise ValueError("Enlarge the mini-chart or reduce the number of rows")
+    factor = bar_max_w / (high - low or 1.0)
+    baseline = x + lbl_w - low * factor
+    _el(g, "line", x1=baseline, x2=baseline, y1=cur_y, y2=cur_y+len(bars)*row_h, stroke="#64748B", stroke_width="0.8")
 
     for idx, b in enumerate(bars):
         val = float(b["value"])
         by = cur_y + idx * row_h
-        bw = max(4.0, (val / max_val) * bar_max_w)
+        bw = abs(val) * factor
         col = accent if b.get("highlight", idx == len(bars) - 1) else "#8FA4B8"
-        _text(g, x + 10, by + 13, str(b["label"]), size=10.2, fill="#24384D", font_weight="bold" if b.get("highlight") else "normal")
-        _el(g, "rect", x=f"{x + lbl_w:g}", y=f"{by + 3:g}", width=f"{bw:g}", height="13", rx="3", fill=col)
+        by+=(row_h-17)/2
+        for k,line in enumerate(label_lines[idx]):
+            _text(g,x+10,by+13+12*(k-(len(label_lines[idx])-1)/2),line,size=10.2,fill="#24384D",font_weight="bold" if b.get("highlight") else "normal")
+        bh=min(32,row_h*.55)
+        _el(g, "rect", x=baseline + min(0, val)*factor, y=by+8.5-bh/2, width=bw, height=bh,
+            id=f"{g.get('id')}-bar-{idx+1}", data_value=str(b["value"]),
+            data_source=b.get("source",chart.get("source","")), fill=col)
         val_col = col if b.get("highlight", idx == len(bars) - 1) else "#3B5166"
-        _text(g, x + lbl_w + bw + 6, by + 13, f"{val:g}{unit}", size=10.2, fill=val_col, font_weight="bold")
+        _text(g, x + lbl_w + bar_max_w + 6, by + 13, f"{b['value']}{unit}", size=10.2, fill=val_col, font_weight="bold")
 
 
 def _draw_flow_nodes(parent: ET.Element, x: float, y: float, w: float, h: float, steps: list[dict], accent: str) -> None:
@@ -83,7 +101,8 @@ def _draw_flow_nodes(parent: ET.Element, x: float, y: float, w: float, h: float,
         return
     n = len(steps)
     gap = 18.0
-    card_h = min(74.0, (h - gap * max(0, n - 1)) / max(1, n))
+    card_h = min(155.0, (h - gap * max(0, n - 1)) / max(1, n))
+    y+=max(0,(h-n*card_h-gap*(n-1))/2)
     for idx, st in enumerate(steps):
         cy = y + idx * (card_h + gap)
         sid = st.get("id", f"step-{idx + 1}")
@@ -92,15 +111,22 @@ def _draw_flow_nodes(parent: ET.Element, x: float, y: float, w: float, h: float,
             _el(sg, "desc").text = str(st["source"])
         _el(sg, "rect", x=f"{x:g}", y=f"{cy:g}", width=f"{w:g}", height=f"{card_h:g}", rx="8", fill="#FFFFFF", stroke=accent, stroke_width="1.5")
         _el(sg, "rect", x=f"{x:g}", y=f"{cy:g}", width="5", height=f"{card_h:g}", rx="2.5", fill=accent)
-        title_lines = wrap_text_lines(st["label"], max(60.0, w - 24), 12.2, bold=True)
-        detail = st.get("detail", "")
-        cur_ty = cy + (22 if detail else card_h / 2.0 + 4 - (len(title_lines) - 1) * 7)
-        for li, ln in enumerate(title_lines[:2]):
-            _text(sg, x + 14, cur_ty + li * 15.0, ln, size=12.2, fill="#132230", font_weight="bold", id=f"label-{sid}-{li + 1}")
-        if detail:
-            det_lines = wrap_text_lines(detail, max(60.0, w - 24), 10.5)
-            for di, dl in enumerate(det_lines[:2]):
-                _text(sg, x + 14, cur_ty + len(title_lines[:2]) * 15.0 + 2 + di * 13.5, dl, size=10.5, fill="#455B70")
+        detail=st.get("detail","")
+        for fs in (16,15,14,13,12,11):
+            title_lines=wrap_text_lines(st["label"],w-30,fs,bold=True)
+            det_lines=wrap_text_lines(detail,w-30,fs-2) if detail else []
+            block=len(title_lines)*fs*1.25+len(det_lines)*(fs-2)*1.3+(6 if detail else 0)
+            if block<=card_h-12:
+                break
+        else:
+            raise ValueError(f"Step {sid} would be truncated; shorten it or enlarge the panel")
+        cur_ty=cy+(card_h-block)/2+fs
+        for li,ln in enumerate(title_lines):
+            _text(sg,x+14,cur_ty,ln,size=fs,fill="#132230",font_weight="bold",id=f"label-{sid}-{li+1}")
+            cur_ty+=fs*1.25
+        for dl in det_lines:
+            _text(sg,x+14,cur_ty+4,dl,size=fs-2,fill="#455B70")
+            cur_ty+=(fs-2)*1.3
         if idx < n - 1:
             ax = x + w / 2.0
             ay0, ay1 = cy + card_h + 2, cy + card_h + gap - 2
@@ -188,7 +214,7 @@ def build_graphical_abstract(plan: dict) -> tuple[ET.Element, dict]:
         kpis = st.get("kpis", [])
         if kpis:
             kw = (iw - 10.0 * max(0, len(kpis) - 1)) / max(1, len(kpis))
-            kh = 68.0
+            kh = min(102.0,ih*.24)
             for ki, kpi in enumerate(kpis):
                 if not str(kpi.get("source", "")).strip():
                     raise ValueError(f"KPI '{kpi.get('value')}' missing source locator")
@@ -196,20 +222,27 @@ def build_graphical_abstract(plan: dict) -> tuple[ET.Element, dict]:
                 kg = _el(content_layer, "g", id=f"kpi-{sid}-{ki + 1}", data_source=kpi["source"])
                 _el(kg, "desc").text = str(kpi["source"])
                 _el(kg, "rect", x=f"{kx:g}", y=f"{cur_y:g}", width=f"{kw:g}", height=f"{kh:g}", rx="8", fill="#FFFFFF", stroke=accent, stroke_width="1.6")
-                _text(kg, kx + kw / 2.0, cur_y + 32, str(kpi["value"]), size=20.0, fill=accent, font_weight="bold", text_anchor="middle", id=f"kpi-val-{sid}-{ki + 1}")
-                _text(kg, kx + kw / 2.0, cur_y + 52, str(kpi["label"]), size=10.5, fill="#24384D", font_weight="bold", text_anchor="middle")
+                _text(kg, kx + kw / 2.0, cur_y + kh*.48, str(kpi["value"]), size=min(25,kh*.32), fill=accent, font_weight="bold", text_anchor="middle", id=f"kpi-val-{sid}-{ki + 1}")
+                _text(kg, kx + kw / 2.0, cur_y + kh*.77, str(kpi["label"]), size=11.5, fill="#24384D", font_weight="bold", text_anchor="middle")
                 provenance["kpis"].append({"stage": sid, **kpi})
             cur_y += kh + 14.0
 
         # Optional Embedded Quantitative Mini-Chart
         if st.get("mini_chart"):
-            mh = min(175.0, max(110.0, (iy + ih) - cur_y - (90.0 if st.get("steps") else 6.0)))
-            _draw_mini_bars(content_layer, ix, cur_y, iw, mh, st["mini_chart"], accent)
+            mh = (iy+ih)-cur_y-((12+78*len(st["steps"])) if st.get("steps") else 0)
+            chart=dict(st["mini_chart"])
+            chart.setdefault("id",sid)
+            chart.setdefault("source",st.get("source",""))
+            for bar in chart["bars"]:
+                if not (bar.get("source") or chart.get("source")):
+                    raise ValueError("Mini-chart value missing source locator")
+                provenance.setdefault("bar_values",[]).append(dict(stage=sid,label=bar["label"],value=bar["value"],unit=chart.get("unit",""),source=bar.get("source") or chart.get("source")))
+            _draw_mini_bars(content_layer, ix, cur_y, iw, mh, chart, accent)
             cur_y += mh + 12.0
 
         # Optional Visual Flow Nodes / Mechanism Cards
         if st.get("steps"):
-            _draw_flow_nodes(content_layer, ix, cur_y, iw, max(60.0, (iy + ih) - cur_y), st["steps"], accent)
+            _draw_flow_nodes(content_layer, ix, cur_y, iw, (iy + ih) - cur_y, st["steps"], accent)
 
         provenance["stages"].append({"id": f"stage-{sid}", "label": st["label"], "source": st["source"]})
 

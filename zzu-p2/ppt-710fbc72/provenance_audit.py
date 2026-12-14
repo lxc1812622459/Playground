@@ -54,6 +54,8 @@ def verify_evidence_entry(entry: dict, source_root: Path, strict: bool = False) 
             content = "\n".join(s.text for s in slide.shapes if s.has_text_frame)
     elif ext == ".pdf":
         if pymupdf is None:
+            if strict: raise ValueError("PyMuPDF required for PDF verification")
+            out["warning"] = "PDF content not verified"
             out["check"] = "sha256_recorded_pymupdf_missing"
             return out
         with pymupdf.open(file_path) as doc:
@@ -66,6 +68,8 @@ def verify_evidence_entry(entry: dict, source_root: Path, strict: bool = False) 
                 if rect.is_empty or not page.rect.contains(rect):
                     raise ValueError(f"Invalid PDF box_pt {loc['box_pt']}")
                 pix = page.get_pixmap(clip=rect, dpi=144, alpha=False)
+                if min(pix.width,pix.height)<8 or pix.samples==pix.samples[:pix.n]*(pix.width*pix.height):
+                    raise ValueError("PDF crop too small or uniform")
                 out["crop_sha256"] = hashlib.sha256(pix.tobytes("png")).hexdigest()
                 out["verified"] = True
                 out["check"] = "pdf_crop_rendered"
@@ -90,6 +94,11 @@ def verify_evidence_entry(entry: dict, source_root: Path, strict: bool = False) 
             wb.close()
     elif ext == ".docx":
         from docx import Document
+        for k in ("paragraph","table","row","column"):
+            if k in entry.get("locator",{}):
+                index=entry["locator"][k]
+                if isinstance(index,bool) or not str(index).isdigit() or int(index)<1:
+                    raise ValueError(f"Invalid one-based DOCX {k}: {index}")
         doc = Document(file_path)
         if "paragraph" in loc:
             content = doc.paragraphs[int(loc["paragraph"]) - 1].text
@@ -98,7 +107,10 @@ def verify_evidence_entry(entry: dict, source_root: Path, strict: bool = False) 
         else:
             content = "\n".join(p.text for p in doc.paragraphs)
     else:
-        out["verified"] = True
+        out["verified"] = False
+        out["warning"] = "File hash only; source content not verified"
+        if strict and entry.get("quote"):
+            raise ValueError("Unable to verify quoted text for "+ext)
         out["check"] = f"sha256_recorded_{ext}"
         return out
 
@@ -130,58 +142,7 @@ def verify_evidence_map(ev_map: dict, source_root: Path, strict: bool = False) -
     return {"evidence": verified, "warnings": warnings}
 
 
-def _check_schema(schema: dict, value, path: str) -> None:
-    tmap = {"object": dict, "array": list, "string": str, "number": (int, float), "integer": int, "boolean": bool, "null": type(None)}
-    kind = schema.get("type")
-    if isinstance(kind, str) and kind in tmap:
-        if not isinstance(value, tmap[kind]) or (kind in ("number", "integer") and isinstance(value, bool)):
-            raise ValueError(f"{path}: expected {kind}")
-    if isinstance(value, dict):
-        for req in schema.get("required", []):
-            if req not in value:
-                raise ValueError(f"Missing required field {path}.{req}")
-        props = schema.get("properties", {})
-        if isinstance(props, dict):
-            for k, v in value.items():
-                if k in props and isinstance(props[k], dict):
-                    _check_schema(props[k], v, f"{path}.{k}")
-    elif isinstance(value, list) and isinstance(schema.get("items"), dict):
-        for i, item in enumerate(value):
-            _check_schema(schema["items"], item, f"{path}[{i}]")
-
-
-def validate_result_contract(case_path: Path, result_path: Path, artifacts: list[str] | None = None) -> dict:
-    case = json.loads(case_path.read_text(encoding="utf-8-sig"))
-    result = json.loads(result_path.read_text(encoding="utf-8-sig"))
-    cid = case.get("case_id")
-    if not cid or result.get("case_id") != cid:
-        raise ValueError(f"case_id mismatch: expected '{cid}', got '{result.get('case_id')}'")
-    spec = case.get("output_contract")
-    mode = "none"
-    if isinstance(spec, dict):
-        if "properties" in spec or "required" in spec:
-            _check_schema(spec, result, "result")
-            mode = "json_schema"
-        else:
-            fields = spec.get("fields", spec)
-            if isinstance(fields, dict):
-                missing = sorted(set(fields) - set(result))
-                if missing:
-                    raise ValueError(f"Missing contract keys: {missing}")
-                mode = "field_dict"
-            elif isinstance(fields, list):
-                missing = sorted(set(fields) - set(result))
-                if missing:
-                    raise ValueError(f"Missing contract fields: {missing}")
-                mode = "field_list"
-    out_root = result_path.resolve().parent
-    checked = {}
-    for rel in artifacts or []:
-        f = resolve_inside(out_root, rel)
-        if f.stat().st_size <= 0:
-            raise ValueError(f"Empty artifact: {rel}")
-        checked[rel] = {"bytes": f.stat().st_size, "sha256": sha256_file(f)}
-    return {"status": "valid", "case_id": cid, "contract_mode": mode, "checked_artifacts": checked}
+from preflight import validate_result_contract
 
 
 def main() -> None:

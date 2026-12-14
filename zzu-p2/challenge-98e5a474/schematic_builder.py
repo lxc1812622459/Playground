@@ -326,6 +326,15 @@ def build_schematic(plan: dict) -> tuple[ET.Element, dict]:
             raise ValueError("Calibrated scale_bars require positive value, canvas_units_per_unit, calibration_note, and source")
         bar_len = val * cpp
         sx, sy = float(sb["at"][0]), float(sb["at"][1])
+        if not all(math.isfinite(v) for v in (val, cpp, sx, sy, bar_len)) or not (0 <= sx <= width-bar_len and 20 <= sy <= height-5):
+            raise ValueError("Scale bar is non-finite or outside the figure")
+        if "reference" in sb:
+            ref = sb["reference"]
+            span, distance, resize = (float(ref[k]) for k in ("pixels","distance","resize"))
+            if not all(math.isfinite(v) and v>0 for v in (span,distance,resize)) or ref["units"] != sb["units"]:
+                raise ValueError("Invalid calibration values or units")
+            if not math.isclose(cpp, span*resize/distance, rel_tol=1e-6):
+                raise ValueError("Scale differs from the reference length after resizing")
         sbg = _el(scale_layer, "g", id=f"scale-bar-{idx}", data_source=sb["source"])
         _el(sbg, "desc").text = f"{sb['calibration_note']} | {sb['source']}"
         _el(sbg, "rect", x=f"{sx:g}", y=f"{sy:g}", width=f"{bar_len:g}", height="5", fill="#132230")

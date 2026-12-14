@@ -118,6 +118,20 @@ def run_bio_qa(
     # Biological provenance & compartment warnings from .sources.json
     if sources_json and sources_json.is_file():
         meta = json.loads(sources_json.read_text(encoding="utf-8-sig"))
+        index = {el.get("id"):el for el in root.iter() if el.get("id")}
+        for section, fields in (("entities",("type","compartment","source")),("interactions",("from","to","kind","source"))):
+            for item in meta.get(section,[]):
+                group = index.get(item["id"])
+                if group is None:
+                    errors.append(f"Missing SVG object {item['id']}")
+                    continue
+                for field in fields:
+                    if group.get("data-"+field,"") != str(item.get(field,"")):
+                        errors.append(f"SVG and evidence map disagree: {item['id']} / {field}")
+                if section == "interactions":
+                    for endpoint in ("from","to"):
+                        if "entity-"+item[endpoint] not in index:
+                            errors.append(f"Missing endpoint for {item['id']}: {endpoint}")
         for w in meta.get("warnings", []):
             warnings.append(f"Bio-constraint: {w}")
         missing_src = [e["id"] for e in meta.get("entities", []) if not e.get("source")]

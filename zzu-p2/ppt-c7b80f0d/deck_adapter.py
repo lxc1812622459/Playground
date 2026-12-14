@@ -15,7 +15,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
-from font_utils import best_slide_fonts, contains_cjk, estimate_wrapped_lines
+from font_utils import best_slide_fonts, contains_cjk, discover_fonts, estimate_wrapped_lines
 from native_chart import copy_native_chart
 from template_inspector import EMU_PER_INCH, EMU_PER_PT, _extract_theme
 
@@ -343,14 +343,53 @@ def _apply_footer_and_numbers(prs: Presentation, footer_text: str | None, slide_
                 _write_paragraphs(tb.text_frame, [{"text": label, "align": "right"}], tb.width, tb.height, 10.0, 9.5, latin_font, cjk_font, color_rgb=muted_rgb)
 
 
+def _clear_slides(prs: Presentation) -> int:
+    sld_ids = prs.slides._sldIdLst
+    removed = 0
+    for sld in list(sld_ids):
+        prs.part.drop_rel(sld.rId)
+        sld_ids.remove(sld)
+        removed += 1
+    return removed
+
+
+def _cleanup_empty_placeholders(slide) -> int:
+    removed = 0
+    for ph in list(slide.placeholders):
+        ptype = str(ph.placeholder_format.type)
+        if any(k in ptype for k in ("FOOTER", "SLIDE_NUMBER", "DATE")):
+            continue
+        if ph.has_text_frame and not ph.text_frame.text.strip():
+            parent = ph._element.getparent()
+            if parent is not None:
+                parent.remove(ph._element)
+                removed += 1
+    return removed
+
+
 def build_deck(plan: dict, material_root: Path, output_pptx: Path) -> dict:
     base_rel = plan.get("base")
+    base_slides_cleared = 0
     if base_rel:
         base_path = (material_root / base_rel).resolve()
         if not base_path.is_file():
             raise ValueError(f"Base template/deck not found: {base_rel}")
         prs = Presentation(base_path)
-        orig_slide_xml = [etree.tostring(s._element, method="c14n") for s in prs.slides]
+        has_page_edits = any("page" in p for p in plan.get("pages", []))
+        should_clear = bool(plan.get("clear_base_slides")) or (
+            not plan.get("keep_base_slides")
+            and len(prs.slides) > 0
+            and not has_page_edits
+            and (
+                "template" in base_path.name.lower()
+                or ("slide_count" in plan and int(plan["slide_count"]) == len(plan.get("pages", [])))
+            )
+        )
+        if should_clear:
+            base_slides_cleared = _clear_slides(prs)
+            orig_slide_xml = []
+        else:
+            orig_slide_xml = [etree.tostring(s._element, method="c14n") for s in prs.slides]
         base_sha = sha256_file(base_path)
     else:
         prs = Presentation()
@@ -366,11 +405,31 @@ def build_deck(plan: dict, material_root: Path, output_pptx: Path) -> dict:
     muted_rgb = RGBColor(95, 112, 128)
 
     needs_cjk = contains_cjk(json.dumps(plan, ensure_ascii=False))
+    font_info = discover_fonts()
+    installed_low = {f.lower() for f in (font_info.get("latin", []) + font_info.get("cjk", []))}
     rec_latin, rec_cjk = best_slide_fonts(needs_cjk=needs_cjk)
     theme_latin = theme["fonts"].get("minor", {}).get("latin")
     theme_cjk = theme["fonts"].get("minor", {}).get("ea")
-    latin_font = plan.get("latin_font") or theme_latin or rec_latin
-    cjk_font = plan.get("cjk_font") or theme_cjk or rec_cjk
+    font_substitutions: list[dict] = []
+    strict_theme = bool(plan.get("strict_theme_font", False))
+
+    if plan.get("latin_font"):
+        latin_font = plan["latin_font"]
+    elif theme_latin and (strict_theme or not installed_low or theme_latin.lower() in installed_low):
+        latin_font = theme_latin
+    else:
+        latin_font = rec_latin
+        if theme_latin and theme_latin.lower() != latin_font.lower():
+            font_substitutions.append({"role": "latin", "requested": theme_latin, "applied": latin_font, "reason": "not_installed_locally"})
+
+    if plan.get("cjk_font"):
+        cjk_font = plan["cjk_font"]
+    elif theme_cjk and (strict_theme or not installed_low or theme_cjk.lower() in installed_low):
+        cjk_font = theme_cjk
+    else:
+        cjk_font = rec_cjk
+        if theme_cjk and theme_cjk.lower() != cjk_font.lower():
+            font_substitutions.append({"role": "cjk", "requested": theme_cjk, "applied": cjk_font, "reason": "not_installed_locally"})
 
     evidence_map = plan.get("evidence", {})
     warnings: list[str] = []
@@ -461,7 +520,9 @@ def build_deck(plan: dict, material_root: Path, output_pptx: Path) -> dict:
                     page_spec = {**page_spec, "notes": src_slide.notes_slide.notes_text_frame.text}
 
             # Populate explicit fields on slide
-            for f_idx, field in enumerate(page_spec.get("fields", [])):
+            from evidence_rows import expand,verify_changes
+            fields,verified_rows=expand(page_spec,prs,slide,evidence_map,material_root,accent_rgb)
+            for f_idx, field in enumerate(fields):
                 box, ph = _resolve_box(slide, prs, field)
                 if "native_chart" in field:
                     spec = dict(field["native_chart"])
@@ -517,6 +578,8 @@ def build_deck(plan: dict, material_root: Path, output_pptx: Path) -> dict:
                     target_pt = float(field.get("font_size_pt", 24.0 if is_title_slot else 14.5))
                     min_pt = float(field.get("min_font_pt", 16.0 if is_title_slot else 11.0))
                     tf = ph.text_frame if (ph is not None and ph.has_text_frame) else slide.shapes.add_textbox(*box).text_frame
+                    if field.get("_evidence_shape"):
+                        tf._parent.name=field["_evidence_shape"]
                     res = _write_paragraphs(
                         tf,
                         field["paragraphs"],
@@ -543,6 +606,26 @@ def build_deck(plan: dict, material_root: Path, output_pptx: Path) -> dict:
                 if ntf is not None:
                     ntf.text = "\n\n".join(notes_parts)
 
+            from provenance_audit import verify_evidence_entry
+            checked_facts = []
+            for fact in page_spec.get("facts", []):
+                key = fact["source"]
+                literal = " ".join(fact["literal"].split())
+                if key not in sources or key not in evidence_map or not literal:
+                    raise ValueError(f"Slide {pno}: unresolved fact citation {key}")
+                ref = evidence_map[key]
+                checked = verify_evidence_entry(ref, material_root, strict=True)
+                if checked.get("check") != "locator_and_quote_matched":
+                    raise ValueError(f"Slide {pno}: use an exact text source for fact {key}")
+                from fact_check import contains,in_table
+                if not contains(ref.get("quote",""),literal):
+                    raise ValueError(f"Slide {pno}: fact differs from source {key}: {literal}")
+                if "table_cell" in fact and not in_table(slide,fact["table_cell"],literal):
+                    raise ValueError(f"Slide {pno}: fact differs from designated table cell {literal}")
+                checked_facts.append({"table_cell":fact.get("table_cell"),"literal":literal,"source":key,"file":ref["file"],"locator":ref["locator"]})
+            if "page" not in page_spec:
+                _cleanup_empty_placeholders(slide)
+
             page_records.append({
                 "page": pno,
                 "role": page_spec.get("role", "content"),
@@ -551,7 +634,10 @@ def build_deck(plan: dict, material_root: Path, output_pptx: Path) -> dict:
                 "sources": sources,
                 "seconds": page_spec.get("seconds"),
                 "omissions": omissions_log,
-                "required_labels": page_spec.get("required_labels", []),
+                "evidence_rows": verified_rows,
+                "changes_from_data": verify_changes(page_spec,slide,evidence_map,material_root),
+                "facts": checked_facts,
+                "required_labels": list(dict.fromkeys(page_spec.get("required_labels", [])+[f["literal"] for f in checked_facts])),
             })
 
     # Enforce slide_count and time budget constraints if specified
@@ -591,6 +677,11 @@ def build_deck(plan: dict, material_root: Path, output_pptx: Path) -> dict:
     if len(reopened.slides) != len(prs.slides):
         raise ValueError("Saved PPTX failed round-trip slide count check")
 
+    from evidence_rows import verify_saved_rows
+    for rec in page_records:
+        verify_saved_rows(reopened.slides[rec["page"]-1],rec["evidence_rows"])
+        for row in rec["evidence_rows"]:
+            rec["required_labels"]=list(dict.fromkeys(rec.get("required_labels",[])+row["literals"]))
     # Optional speaker sheet markdown
     if plan.get("speaker_sheet"):
         elapsed = 0
@@ -612,12 +703,14 @@ def build_deck(plan: dict, material_root: Path, output_pptx: Path) -> dict:
         "case_id": plan.get("case_id", ""),
         "base": base_rel,
         "base_sha256": base_sha,
+        "base_slides_cleared": base_slides_cleared,
         "output": output_pptx.name,
         "output_sha256": sha256_file(output_pptx),
         "slide_count": len(reopened.slides),
         "slide_size_in": [round(reopened.slide_width / EMU_PER_INCH, 3), round(reopened.slide_height / EMU_PER_INCH, 3)],
         "theme_detected": theme,
         "fonts_applied": {"latin": latin_font, "cjk": cjk_font},
+        "font_substitutions": font_substitutions,
         "planned_seconds": sum(durations),
         "untouched_slides_verified": untouched_verified,
         "pages": page_records,

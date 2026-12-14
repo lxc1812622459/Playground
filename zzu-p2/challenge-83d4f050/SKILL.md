@@ -45,13 +45,13 @@ Build a grounded **Entity–Compartment–Interaction–Data IR** strictly from 
   ```sh
   python3 "$S/pathway_builder.py" /app/work/pathway_plan.json /app/output/<stem>.svg
   ```
-  Generates clean layered SVG (`layer-compartments`, `layer-membranes`, `layer-interactions`, `layer-entities`, `layer-ptms`, `layer-edge-labels`, `layer-legend`, `layer-footer`), authentic phospholipid bilayer bands, SBGN shapes & T-bars, synchronized colorbar & interaction legend, and `.sources.json` provenance.
+  Generates clean layered SVG (`layer-compartments`, `layer-membranes`, `layer-interactions`, `layer-entities`, `layer-ptms`, `layer-edge-labels`, `layer-legend`, `layer-footer`), authentic phospholipid bilayer bands, SBGN shapes & T-bars, synchronized colorbar (`diverging` with `min < 0 < max`, or `"scale": "sequential"` for unidirectional data) & interaction legend, auto-placed entity boxes if `box` is omitted, and `.sources.json` provenance.
 - **Path B — Surgical Source-Preserving Edit of Supplied SVG (`svg_editor.py`)**:
   1. Inspect IDs, `<text>`/`<tspan>`, styles, and layers: `python3 "$S/svg_editor.py" inspect /input/<source>.svg`
   2. Patch cleanly with untouched anchor checks (`preserve_ids`): `python3 "$S/svg_editor.py" patch /input/<source>.svg /app/work/edit_spec.json /app/output/<stem>.svg` (pass `--allow-geometry` only if geometry edits are explicitly requested).
   3. Generate visual diff strip: `python3 "$S/svg_editor.py" diff /app/work/before.png /app/output/<stem>.png /app/work/diff_preview.png`
-- **Path C — Bespoke Cellular / Biological Artwork (`figure03`)**:
-  For specialized cellular morphology beyond structured signaling diagrams, author clean layered SVG directly using the same font stack (`font_utils.py`), SBGN arrow/italic conventions, unique `id`s, `<desc>` source locators, and real `<text>` elements, then run Phases 4–5 unchanged.
+- **Path C — Bespoke Cellular / Biological Artwork & Chart Hybrids (`figure03`)**:
+  When a case requires specialized cellular/anatomical morphology or quantitative charts alongside a biological mechanism (`figure03`), author clean layered SVG directly (or embed vector chart panels from real source data, NEVER fabricated curves) using `font_utils.py`, SBGN arrow/italic conventions, unique `id`s, `<desc>` source locators, and live `<text>` elements, then run Phases 4–5 unchanged.
 
 ### Phase 4 — Multi-Backend Export & 12-Gate Biological QA Loop (Turns 19–26)
 1. Export vector PDF + high-DPI PNG from the exact final SVG (`inkscape → rsvg-convert → cairosvg → pymupdf`):
@@ -78,6 +78,7 @@ Build a grounded **Entity–Compartment–Interaction–Data IR** strictly from 
 - **Missing interaction direction / unverified mechanism**: Render `kind: "undirected"` or `uncertain: true` (`?`), never fabricate a solid directional arrow.
 - **Data-to-diagram contradiction**: Flag both source locators in `uncertainties` and follow the primary authoritative source table/methods.
 - **Missing CJK/Greek font or renderer failure**: `font_utils.py` selects installed fonts; `render_export.py` cascades across backends and preserves the verified editable SVG if export fails.
+- **Budget & escape hatch (64 turns / 900s)**: Use `pathway_builder.py` / `svg_editor.py` for structured pathways and surgical edits; if a case requires complex cellular/anatomical art (`figure03`) or bespoke chart+mechanism layouts that do not fit the JSON schema cleanly, write clean layered SVG directly in Python/SVG, then run `render_export.py`, `render_review.py`, `bio_qa.py`, and `preflight.py`—never burn turns fighting schema errors.
 
 ---
 
@@ -88,3 +89,25 @@ Dependencies: Python 3.10+ (core builder uses stdlib), `PyMuPDF`, `lxml`, `Pillo
 python3 "$S/self_test.py" /app/work/selftest_bio
 ```
 See `SUBMISSION.md` and `examples/` for synthetic demo schemas and verification results.
+
+## 本版核对方法
+
+用于常规生理教学或无害的来源图编辑。把 SVG 与导出的来源 JSON 一起交给 bio_qa.py，逐一核对实体类别、区室、关系类型、端点和来源。对照测试把关系终点改为缺失对象，检查器成功报告异常。仍须对照原文判断科学语义。
+
+以上对照采用本地合成数据，正式评测由平台独立完成。
+
+## 导出后逐页检查
+
+运行 python render_review.py 成品.pdf，或查看导出报告 render_review。按页码和坐标复查越界、缺字、文字重叠和后绘制图片遮挡。遇到 review 时对照 PNG 核实，修复后重导。无可检索文字时人工逐项核对标签。no_flags 仅代表未触发几何检查，仍需核查数据和视觉效果。
+
+### 颜色和标签复核
+
+有正负方向的数据使用跨零的有限范围，负值蓝、零值浅色、正值红。若范围不对称，核对零刻度位置和原始数值。单向数据另用顺序色标，不强行套用发散色标。检查 sources.json 中 warnings 和 label_positions。自动标签会避让节点和已放置的标签，手工 label_at 保持原位。若仍有冲突，调整位置后重新导出。
+
+### 分段文字编辑
+
+局部修改先定位 id，记录原文和 preserve_ids，修改后检查差异图。保留上下标、单位及样式。跨格式的替换应分开指定各 tspan，已有独立纵坐标的多行文本可按原行数逐行替换。
+
+## 交付前复核
+
+按工作单填写 result.json 后运行 python preflight.py /input/case.json /app/output/result.json。artifacts 内的文件会自动核对；其他位置的交付物在命令末尾逐个追加相对路径。缺文件、打不开或合同字段错误时，修正后重跑。若状态为 review，逐项核实 manual_review。valid 仅指已实现的检查通过，另需核对自然语言要求、图文可读性和原始证据。文件哈希只证明文件身份。

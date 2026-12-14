@@ -31,12 +31,12 @@ def _build_synthetic_paper_pdf(work_dir: Path) -> tuple[Path, Path]:
     im = Image.new("RGB", (640, 360), (252, 253, 255))
     d = ImageDraw.Draw(im)
     d.rectangle([10, 10, 630, 350], outline=(180, 195, 210), width=2)
-    d.text((24, 20), "Tetracycline Removal (%) under Visible Light (60 min)", fill=(20, 40, 60))
-    for i, (lbl, val, col) in enumerate([("TiO2", 42, (130, 150, 170)), ("g-C3N4", 58, (90, 155, 190)), ("10% Z-Scheme", 94, (0, 114, 178))]):
+    d.text((24, 20),font_size=20,text= "Tetracycline Removal (%) under Visible Light (60 min)", fill=(20, 40, 60))
+    for i, (lbl, val, col) in enumerate([("TiO2", 42, (130, 150, 170)), ("g-C3N4", 58, (90, 155, 190)), ("10% Z-Scheme", 94.2, (0, 114, 178))]):
         x0 = 70 + i * 185
         h = int(val * 2.4)
         d.rectangle([x0, 310 - h, x0 + 95, 310], fill=col)
-        d.text((x0 + 8, 318), f"{lbl}: {val}%", fill=(25, 38, 52))
+        d.text((x0 - 12, 318),font_size=16,text= f"{lbl}: {val}%", fill=(25, 38, 52))
     im.save(chart_png)
 
     pdf_path = work_dir / "synthetic_paper.pdf"
@@ -63,6 +63,15 @@ def _build_synthetic_paper_pdf(work_dir: Path) -> tuple[Path, Path]:
     tpl = Presentation()
     tpl.slide_width = Inches(13.333)
     tpl.slide_height = Inches(7.5)
+    # Size the synthetic template itself for widescreen before using it.
+    for index in (0,1,5):
+        for ph in tpl.slide_layouts[index].placeholders:
+            if ph.placeholder_format.idx in (0,1):
+                top,height=ph.top,ph.height
+                ph.left=Inches(.62)
+                ph.top=top
+                ph.height=height
+                ph.width=Inches(12.09)
     tpl.save(tpl_path)
     return pdf_path, tpl_path
 
@@ -98,115 +107,124 @@ def run_all(out_dir: Path) -> dict:
         "skip_cover_footer": True,
         "speaker_sheet": True,
         "evidence": {
-            "E_ABS": {"file": pdf_path.name, "locator": {"page": 1}, "quote": "94.2% removal in 60 min"},
-            "E_MET": {"file": pdf_path.name, "locator": {"page": 1}, "quote": "520 C calcination for 2 h"},
+            "E_GAP": {"file":pdf_path.name,"locator":{"page":1},"quote":"3.2 eV bandgap and fast recombination"},
+            "E_RATE": {"file":pdf_path.name,"locator":{"page":2},"quote":"k = 0.048 min-1, n = 3"},
+            "E_ABS": {"file": pdf_path.name, "locator": {"page": 1}, "quote": "10 wt% g-C3N4/TiO2 achieves 94.2% removal in 60 min"},
+            "E_MET": {"file": pdf_path.name, "locator": {"page": 1}, "quote": "520 C calcination for 2 h. Fig. 1: Z-scheme charge-transfer schematic overview."},
             "E_FIG2": {"file": pdf_path.name, "locator": {"page": 2, "box_pt": [50, 82, 510, 340]}, "observation": "Fig. 2 empirical kinetics bar chart"},
-            "E_TAB1": {"file": pdf_path.name, "locator": {"page": 2}, "quote": "89.5% removal efficiency"},
-            "E_LIM": {"file": pdf_path.name, "locator": {"page": 2}, "quote": "Humic acid (>20 mg/L)"},
+            "E_TAB1": {"file": pdf_path.name, "locator": {"page": 2}, "quote": "Five-cycle stability retains 89.5% removal efficiency vs 42.0% for pristine TiO2."},
+            "E_LIM": {"file": pdf_path.name, "locator": {"page": 2}, "quote": "Humic acid (>20 mg/L) lowers removal to 76.0%; continuous-flow scale-up remains future work."},
         },
-        "pages": [
-            {
-                "role": "title",
-                "layout": [0, 0],
-                "claim": "10 wt% g-C3N4/TiO2 achieves 94.2% visible-light tetracycline removal",
-                "sources": ["E_ABS"],
-                "seconds": 30,
-                "required_labels": ["TiO2/g-C3N4"],
-                "fields": [
-                    {"idx": 0, "paragraphs": ["Fast Photocatalytic Degradation via TiO2/g-C3N4"]},
-                    {"idx": 1, "paragraphs": ["Assertion-Evidence Academic Deck · Synthetic Paper Demo"]},
-                ],
-                "notes": "Welcome everyone. Today I summarize how coupling g-C3N4 with TiO2 overcomes visible-light absorption bottlenecks in antibiotic wastewater treatment.",
-            },
-            {
-                "role": "motivation",
-                "layout": [0, 1],
-                "claim": "Wide bandgap (3.2 eV) limits pristine TiO2 under visible light",
-                "sources": ["E_ABS"],
-                "seconds": 50,
-                "required_labels": ["3.2 eV"],
-                "fields": [
-                    {"idx": 0, "paragraphs": ["Research Gap: Pristine TiO2 Fails Under Visible Light"]},
-                    {
-                        "idx": 1,
-                        "paragraphs": [
-                            "Prior baseline: TiO2 bandgap (3.2 eV) restricts UV-only excitation",
-                            "Rapid electron-hole recombination caps removal at 42.0%",
-                            "Goal: narrow optical threshold while preserving redox potential",
-                        ],
-                    },
-                ],
-                "notes": "Transitioning from the title, notice we explicitly distinguish prior TiO2 baseline limitations before introducing our composite design on the next slide.",
-            },
-            {
-                "role": "method",
-                "layout": [0, 1],
-                "claim": "520 C calcination forms a Z-scheme heterojunction (Fig. 1 schematic)",
-                "sources": ["E_MET"],
-                "seconds": 60,
-                "required_labels": ["520 C", "Fig. 1"],
-                "fields": [
-                    {"idx": 0, "paragraphs": ["Synthesis & Z-Scheme Design (Fig. 1 Overview)"]},
-                    {
-                        "idx": 1,
-                        "paragraphs": [
-                            "10 wt% g-C3N4 loaded onto TiO2 via 520 C calcination (2 h)",
-                            "Fig. 1 (schematic overview): Z-scheme interfacial charge transfer",
-                            "Note: Fig. 1 illustrates proposed mechanism, not kinetic data",
-                        ],
-                    },
-                ],
-                "notes": "Important methodological note for reviewers: Fig. 1 is a schematic mechanism overview rather than raw experimental measurements; empirical kinetics follow on Slide 4.",
-                "qa": [{"question": "Why 520 C?", "answer": "Ensures interfacial coupling without decomposing g-C3N4.", "source": "E_MET"}],
-            },
-            {
-                "role": "results",
-                "layout": [0, 5],
-                "claim": "Heterojunction reaches 94.2% removal in 60 min (Fig. 2, Table 1)",
-                "sources": ["E_FIG2", "E_TAB1"],
-                "seconds": 90,
-                "required_labels": ["94.2%", "89.5%", "Fig. 2"],
-                "fields": [
-                    {"idx": 0, "paragraphs": ["Empirical Kinetics & Stability (Fig. 2 & Table 1)"]},
-                    {"box_ratio": [0.05, 0.22, 0.48, 0.62], "crop_ref": "E_FIG2"},
-                    {
-                        "box_ratio": [0.56, 0.24, 0.39, 0.36],
-                        "table": [
-                            ["Catalyst", "60-min Removal", "5-Cycle"],
-                            ["Pristine TiO2", "42.0%", "N/R"],
-                            ["10% Z-Scheme", "94.2% (p<0.001)", "89.5%"],
-                        ],
-                        "column_ratios": [0.40, 0.35, 0.25],
-                    },
-                    {
-                        "box_ratio": [0.56, 0.64, 0.39, 0.20],
-                        "paragraphs": ["Fig. 2: k = 0.048 min-1 (3.4x TiO2, n = 3)", "Table 1: 89.5% retained across 5 runs"],
-                    },
-                ],
-                "notes": "Here we move to empirical evidence cropped directly from page 2. Notice all measurements reflect three independent replicates with strong statistical significance.",
-            },
-            {
-                "role": "conclusion",
-                "layout": [0, 1],
-                "claim": "Strong lab activity; humic acid inhibition and scale-up remain open",
-                "sources": ["E_ABS", "E_LIM"],
-                "seconds": 50,
-                "required_labels": ["76.0%", "20 mg/L"],
-                "fields": [
-                    {"idx": 0, "paragraphs": ["Conclusions, Honest Limitations & Next Steps"]},
-                    {
-                        "idx": 1,
-                        "paragraphs": [
-                            "Key gain: 94.2% visible-light removal and 89.5% 5-cycle stability",
-                            "Limitation: high humic acid (>20 mg/L) reduces removal to 76.0%",
-                            "Next step: continuous-flow pilot reactor validation",
-                        ],
-                    },
-                ],
-                "notes": "To wrap up, while laboratory kinetics are promising, real water matrix interference must be engineered before industrial deployment. Thank you and happy to take questions.",
-            },
-        ],
+        "pages": [{'role': 'title',
+          'layout': [0, 0],
+          'claim': '10 wt% g-C3N4/TiO2 achieves 94.2% visible-light tetracycline removal',
+          'sources': ['E_ABS'],
+          'seconds': 30,
+          'required_labels': ['TiO2/g-C3N4'],
+          'fields': [{'idx': 0,
+                      'paragraphs': ['Tetracycline removal with TiO2/g-C3N4'],
+                      'font_size_pt': 38,
+                      'color': '#14354F'},
+                     {'idx': 1,
+                      'paragraphs': ['Synthetic study   /   Performance, reuse and limitations'],
+                      'font_size_pt': 20,
+                      'color': '#305B73'}],
+          'notes': 'Welcome everyone. Today I summarize how coupling g-C3N4 with TiO2 overcomes visible-light absorption '
+                   'bottlenecks in antibiotic wastewater treatment.'},
+         {'role': 'motivation',
+          'layout': [0, 1],
+          'claim': 'Wide bandgap (3.2 eV) limits pristine TiO2 under visible light',
+          'sources': ['E_GAP', 'E_TAB1'],
+          'seconds': 50,
+          'required_labels': ['3.2 eV'],
+          'fields': [{'idx': 0, 'paragraphs': ['What limits pristine TiO2?'], 'font_size_pt': 30, 'color': '#14354F'}],
+          'notes': 'Transitioning from the title, notice we explicitly distinguish prior TiO2 baseline limitations before '
+                   'introducing our composite design on the next slide.',
+          'evidence_rows': [{'source': 'E_GAP',
+                             'label': '3.2 eV',
+                             'text': 'The starting material has a wide bandgap.',
+                             'literals': ['3.2 eV']},
+                            {'source': 'E_GAP',
+                             'label': 'Recombination',
+                             'text': 'The paper also reports rapid charge recombination.',
+                             'literals': []},
+                            {'source': 'E_TAB1',
+                             'label': '42.0%',
+                             'text': 'Pristine TiO2 provides the removal benchmark for the comparison.',
+                             'literals': ['42.0%']}]},
+         {'role': 'method',
+          'layout': [0, 1],
+          'claim': '520 C calcination forms a Z-scheme heterojunction (Fig. 1 schematic)',
+          'sources': ['E_ABS', 'E_MET'],
+          'seconds': 60,
+          'required_labels': ['520 C', 'Fig. 1'],
+          'fields': [{'idx': 0, 'paragraphs': ['How the composite was prepared'], 'font_size_pt': 30, 'color': '#14354F'}],
+          'notes': 'Important methodological note for reviewers: Fig. 1 is a schematic mechanism overview rather than raw '
+                   'experimental measurements; empirical kinetics follow on Slide 4.',
+          'qa': [{'question': 'Why did the authors choose 520 C?',
+                  'answer': 'The paper gives the temperature and duration but does not explain the choice.',
+                  'source': 'E_MET'}],
+          'evidence_rows': [{'source': 'E_ABS',
+                             'label': '10 wt%',
+                             'text': 'The composite combines g-C3N4 with TiO2.',
+                             'literals': ['10 wt%']},
+                            {'source': 'E_MET',
+                             'label': '520 C',
+                             'text': 'The authors report a calcination time of 2 h.',
+                             'literals': ['520 C', '2 h']},
+                            {'source': 'E_MET',
+                             'label': 'Fig. 1',
+                             'text': 'The schematic describes a proposed Z-scheme charge-transfer mechanism.',
+                             'literals': ['Fig. 1']}]},
+         {'role': 'results',
+          'layout': [0, 5],
+          'claim': 'Heterojunction reaches 94.2% removal in 60 min (Fig. 2, Table 1)',
+          'sources': ['E_FIG2', 'E_TAB1', 'E_ABS', 'E_RATE'],
+          'facts': [{'source': 'E_ABS', 'literal': '94.2%', 'table_cell': {'row': '10% Z-Scheme', 'column': '60-min Removal'}},
+                    {'source': 'E_TAB1', 'literal': '89.5%', 'table_cell': {'row': '10% Z-Scheme', 'column': '5-Cycle'}},
+                    {'source': 'E_RATE', 'literal': '0.048 min-1'}],
+          'seconds': 90,
+          'required_labels': ['94.2%', '89.5%', 'Fig. 2'],
+          'fields': [{'idx': 0, 'paragraphs': ['Removal reached 94.2% in 60 minutes'], 'font_size_pt': 30, 'color': '#14354F'},
+                     {'box_ratio': [0.05, 0.22, 0.48, 0.62], 'crop_ref': 'E_FIG2'},
+                     {'box_ratio': [0.56, 0.24, 0.39, 0.36],
+                      'table': [['Catalyst', '60-min Removal', '5-Cycle'],
+                                ['Pristine TiO2', '42.0%', 'N/R'],
+                                ['10% Z-Scheme', '94.2% (p<0.001)', '89.5%']],
+                      'column_ratios': [0.37, 0.36, 0.27],
+                      'font_size_pt': 14},
+                     {'box_ratio': [0.56, 0.64, 0.39, 0.2],
+                      'paragraphs': ['Fig. 2   k = 0.048 min-1   (n = 3)', 'Table 1   Five-cycle removal reached 89.5%.'],
+                      'font_size_pt': 16}],
+          'notes': 'The chart compares removal at a single time point. The rate constant comes from the figure caption. The '
+                   'table reports a separate five-cycle measurement.'},
+         {'role': 'conclusion',
+          'layout': [0, 1],
+          'claim': 'Strong lab activity; humic acid inhibition and scale-up remain open',
+          'sources': ['E_ABS', 'E_TAB1', 'E_LIM'],
+          'seconds': 50,
+          'required_labels': ['76.0%', '>20 mg/L'],
+          'fields': [{'idx': 0,
+                      'paragraphs': ['How performance changed across tests'],
+                      'font_size_pt': 30,
+                      'color': '#14354F'}],
+          'notes': 'To wrap up, while laboratory kinetics are promising, real water matrix interference must be engineered '
+                   'before industrial deployment. Thank you and happy to take questions.',
+          'evidence_rows': [{'source': 'E_ABS',
+                             'label': '94.2%',
+                             'text': 'The composite removed this fraction in 60 min.',
+                             'literals': ['94.2%', '60 min']},
+                            {'source': 'E_TAB1',
+                             'label': '89.5%',
+                             'text': 'Removal remained high after five cycles.',
+                             'literals': ['89.5%']},
+                            {'source': 'E_LIM',
+                             'label': '76.0%',
+                             'text': 'Removal fell in the presence of humic acid (>20 mg/L). Continuous-flow testing remains '
+                                     'open.',
+                             'literals': ['76.0%', '>20 mg/L']}]}],
     }
+    (out_dir/"example-plan.json").write_text(json.dumps(plan,ensure_ascii=False,indent=2),encoding="utf8")
     pptx_path = out_dir / "paper_deck.pptx"
     manifest = build_deck(plan, out_dir, pptx_path)
     render_info = render_deck(pptx_path, out_dir / "render_paper", dpi=140)

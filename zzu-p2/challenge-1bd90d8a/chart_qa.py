@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import unicodedata
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -28,6 +29,53 @@ def sha256_file(path: Path) -> str:
 
 def _norm(text: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", text).split())
+
+
+def _inspect_heatmap(cfg,raw_rows,ids,prefix,marks,errors):
+    """Read actual Matplotlib SVG paths, fill and text instead of trusting the trace alone."""
+    def labels(key,axis):
+        return cfg.get(key) or list(dict.fromkeys(str(row[cfg[axis]]) for row in raw_rows.values()))
+    xs,ys=labels("category_order","x"),labels("y_order","y")
+    lookup={(str(row[cfg["x"]]),str(row[cfg["y"]])):n for n,row in raw_rows.items()}
+    if len(lookup)!=len(raw_rows):
+        errors.append("Repeated heatmap coordinates")
+    if len(xs)!=len(set(xs)) or len(ys)!=len(set(ys)) or set(xs)!={x for x,_ in lookup} or set(ys)!={y for _,y in lookup}:
+        errors.append("Heatmap category order mismatch")
+        return
+    columns,rows={},{}
+    for r,y in enumerate(ys):
+        for c,x in enumerate(xs):
+            n=lookup.get((x,y))
+            key=f"{prefix}row-{n}" if n is not None else f"{prefix}missing-{r}-{c}"
+            try:
+                shape=ids[key+"-cell"].find(".//{*}path")
+                text=ids[key].find(".//{*}text")
+                if shape is None or text is None:raise ValueError("missing vector cell or text")
+                if shape.get("transform") or ids[key+"-cell"].get("transform") or ids[key].get("transform"):
+                    raise ValueError("transformed cell needs review")
+                coords=[float(s) for s in re.findall(r"[-+]?(?:\d*\.)?\d+(?:[eE][+-]?\d+)?",shape.get("d",""))]
+                if len(coords)!=8:raise ValueError("invalid rectangular path")
+                x0,y0,x1,_,_,y1,_,_=coords
+                tx,ty=float(text.get('x')),float(text.get('y'))
+                if not (x0<tx<x1 and y0<ty<y1 and abs(tx-(x0+x1)/2)<.5):
+                    raise ValueError("annotation outside its cell")
+                if abs(columns.setdefault(c,x0)-x0)>.01 or abs(rows.setdefault(r,y0)-y0)>.01:
+                    raise ValueError("misaligned cell")
+                expected=cfg.get("missing_label","NA")
+                if n is not None:
+                    mark=marks[key]
+                    if mark.get("cell")!=[r,c]:raise ValueError("different row/column")
+                    expected=format(float(raw_rows[n][cfg["value"]]),cfg.get("value_fmt",".2f"))
+                    fill=re.search(r"fill:\s*(#[a-f0-9]{6})",shape.get("style","").lower())
+                    if not fill or fill[1]!=mark.get("fill"):raise ValueError("fill differs from exported data")
+                elif cfg.get("require_complete"):raise ValueError("missing pair")
+                if "".join(text.itertext()).strip()!=expected:
+                    raise ValueError("value label differs from source")
+            except (KeyError,ValueError,TypeError) as exc:
+                errors.append(f"Heatmap {key}: {exc}")
+    for axis in (columns,rows):
+        seq=[axis[k] for k in sorted(axis)]
+        if any(a>=b for a,b in zip(seq,seq[1:])):errors.append("Heatmap axis order changed")
 
 
 def verify_chart(
@@ -78,6 +126,9 @@ def verify_chart(
             req = {f for f in (cfg["x"], cfg["y"], cfg.get("series"), cfg.get("error"), cfg.get("sample_count"), *(cfg.get("error_fields") or [])) if f}
 
         raw_rows = dict(read_table_rows(src_file, cfg, req))
+        order=cfg.get("series_order") or list(dict.fromkeys(str(v[cfg["series"]]) if cfg.get("series") else None for v in raw_rows.values()))
+        if kind=="heatmap":
+            _inspect_heatmap(cfg,raw_rows,ids,prefix,marks_by_id,errors)
         if len(raw_rows) != panel["marks"]:
             errors.append(f"Panel {panel.get('panel') or 'main'}: row count {len(raw_rows)} != plotted marks {panel['marks']}")
 
@@ -87,6 +138,17 @@ def verify_chart(
                 errors.append(f"Missing SVG mark or provenance entry: {key}")
                 continue
             mark = marks_by_id[key]
+            categorical = kind in {"box","violin","heatmap"} or cfg.get("x_categorical", kind in {"bar","barh"})
+            raw_x = row[cfg["x"]]
+            expected_x = str(raw_x) if categorical else float(raw_x)
+            series_field = {"box": cfg["x"], "violin": cfg["x"], "heatmap": cfg["y"]}.get(kind, cfg.get("series"))
+            series = str(row[series_field]) if series_field else None
+            if mark.get("x") != expected_x or mark.get("row") != line:
+                errors.append(f"Source row or x mismatch at {key}")
+            if mark.get("series") != series:
+                errors.append(f"Series mismatch at {key}")
+            if cfg.get("sample_count") and cfg["sample_count"] in row and mark.get("sample_count") != float(row[cfg["sample_count"]]):
+                errors.append(f"Sample count mismatch at {key}")
             val_col = cfg["value"] if kind == "heatmap" else cfg["y"]
             raw_y = float(row[val_col])
             if not math.isclose(raw_y, float(mark["y"]), rel_tol=1e-9, abs_tol=1e-12):
@@ -99,13 +161,25 @@ def verify_chart(
                     lo, hi = [float(row[f]) for f in cfg["error_fields"]]
                     if cfg.get("error_mode", "bounds") == "magnitudes":
                         lo, hi = raw_y - lo, raw_y + hi
-                if not mark.get("error_interval") or not all(math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-12) for a, b in zip((lo, hi), mark["error_interval"])):
+                if len(mark.get("error_interval") or []) != 2 or not all(math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-12) for a, b in zip((lo, hi), mark["error_interval"])):
                     errors.append(f"Error bar interval mismatch at {key}")
-                if not (kind == "line" and cfg.get("shaded_error")):
-                    if not mark.get("error_elements") or not set(mark["error_elements"]).issubset(ids.keys()):
+                if kind=="line" and cfg.get("shaded_error"):
+                    band=f"{prefix}series-{order.index(series)+1}-band"
+                    node=ids.get(band)
+                    if mark.get("error_elements")!=[band] or node is None or not any(el.get("d","").strip() for el in node.iter()):
+                        errors.append(f"Missing or mismatched confidence band at {key}")
+                else:
+                    if set(mark.get("error_elements") or [])!={f"{prefix}row-{line}-error-{i}" for i in (1,2,3)} or not set(mark["error_elements"]).issubset(ids.keys()):
                         errors.append(f"Error bar SVG elements missing at {key}")
             seen_keys.add(key)
             verified_marks += 1
+
+    actual = {k for k in ids if re.fullmatch(r"(?:[A-Za-z]+-)?row-\d+", k)}
+    extra = (actual | marks_by_id.keys()) - seen_keys
+    if extra:
+        errors.append(f"Unmatched SVG or manifest marks: {sorted(extra)[:10]}")
+    if not seen_keys:
+        errors.append("No source rows were verified")
 
     # PDF & PNG physical size, resolution, required labels, and non-blank check
     pdf_path = svg_path.with_suffix(".pdf")

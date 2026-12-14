@@ -90,3 +90,29 @@ Dependencies: Python 3.10+, `matplotlib`, `PyMuPDF`, `lxml`, `Pillow` (optional:
 python3 "$S/self_test.py" /app/work/selftest_chart
 ```
 See `SUBMISSION.md` for full design rationale and synthetic test coverage.
+
+## 本版核对方法
+
+运行 chart_qa.py 时同时核对源行号、横轴、分组、样本量和误差区间长度。若出现未匹配的 row 图元，应检查绘图与来源清单中是否残留旧数据。对照测试分别更换横轴和系列名、添加多余来源记录，三种错误均被识别。
+
+以上对照采用本地合成数据，正式评测由平台独立完成。
+
+## 导出后逐页检查
+
+运行 python render_review.py 成品.pdf，或查看导出报告 render_review。按页码和坐标复查越界、缺字、文字重叠和后绘制图片遮挡。遇到 review 时对照 PNG 核实，修复后重导。无可检索文字时人工逐项核对标签。no_flags 仅代表未触发几何检查，仍需核查数据和视觉效果。
+
+### 分段文字编辑
+
+局部修改先定位 id，记录原文和 preserve_ids，修改后检查差异图。保留上下标、单位及样式。跨格式的替换应分开指定各 tspan，已有独立纵坐标的多行文本可按原行数逐行替换。
+
+分类折线显式给出 category_order 和误差定义。阴影带每个系列至少需要两个不重复的位置。核对 SVG 中每组置信带与每个误差棒的标识符，同时检查原表和渲染图。
+
+## 交付前复核
+
+按工作单填写 result.json 后运行 python preflight.py /input/case.json /app/output/result.json。artifacts 内的文件会自动核对；其他位置的交付物在命令末尾逐个追加相对路径。缺文件、打不开或合同字段错误时，修正后重跑。若状态为 review，逐项核实 manual_review。valid 仅指已实现的检查通过，另需核对自然语言要求、图文可读性和原始证据。文件哈希只证明文件身份。
+
+## 热图与分布图
+
+逐格保留唯一的行列坐标。重复测量先核实汇总规则，未指定时不合并。缺少整对坐标时显示 NA，可指定 missing_label；要求完整矩阵时设 require_complete 为 true。输入有空值的记录须单独查明原因。分类顺序须完整且不重复。跨零发散色标可指定 center 为 0，显式给出的 vmin、vmax 应覆盖实测值。单向数据可用顺序色标。每个 SVG 格的数值和色块可以独立编辑。改动数据后从原表重导，核对显示精度、单位与图例。图内数字太密时，优先按相同色标拆成多张或按交付要求扩大版面，不得随意舍弃有效数字。
+
+箱线图叠加所有原始点，避免重复绘制离群点。每组名称只可在 category_order 中出现一次。

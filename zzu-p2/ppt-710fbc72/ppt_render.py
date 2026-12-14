@@ -51,7 +51,7 @@ def _convert_to_pdf(pptx_path: Path, pdf_out: Path) -> str:
             "$app=New-Object -ComObject PowerPoint.Application; "
             "try { $doc=$app.Presentations.Open($env:SLIDE_IN,-1,0,0); "
             "try { $doc.SaveAs($env:SLIDE_OUT,32) } finally { $doc.Close() } } "
-            "finally { $app.Quit() }"
+            "finally { if ($app.Presentations.Count -eq 0) { $app.Quit() } }"
         )
         subprocess.run(
             ["powershell", "-NoProfile", "-Command", ps_cmd],
@@ -94,6 +94,33 @@ def build_contact_sheet(slide_pngs: list[Path], out_png: Path, cols: int = 3, th
 
 
 def render_deck(pptx_path: Path, out_dir: Path, dpi: int = 150) -> dict:
+    from pptx import Presentation
+    expected=len(Presentation(pptx_path).slides)
+    out_dir.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out_dir) as stage:
+        tmp=Path(stage)
+        report=_staged_render(pptx_path,tmp,dpi)
+        if report["preview_status"]!="rendered":
+            return report
+        if pymupdf is not None and (report["pdf_page_count"]!=expected or len(report["slide_pngs"])!=expected):
+            raise ValueError("Rendered deck page count mismatch")
+        def publish(old):
+            f=Path(old)
+            dest=out_dir/f.name
+            f.replace(dest)
+            return str(dest)
+        report["pdf"]=publish(report["pdf"])
+        report["slide_pngs"]=[publish(img) for img in report["slide_pngs"]]
+        if report["contact_sheet"]:
+            report["contact_sheet"]=publish(report["contact_sheet"])
+        if pymupdf is None:
+            report["preview_status"]="pdf_only"
+        previous=set(out_dir.glob("slide-*.png"))-{Path(a) for a in report["slide_pngs"]}
+        report["excluded_previous_previews"]=sorted(f.name for f in previous)
+        return report
+
+
+def _staged_render(pptx_path: Path, out_dir: Path, dpi: int = 150) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     pdf_path = out_dir / f"{pptx_path.stem}.pdf"
     report: dict = {
@@ -103,6 +130,8 @@ def render_deck(pptx_path: Path, out_dir: Path, dpi: int = 150) -> dict:
     }
     try:
         renderer = _convert_to_pdf(pptx_path, pdf_path)
+        if not pdf_path.is_file() or not pdf_path.stat().st_size:
+            raise ValueError("Renderer produced no new PDF")
     except Exception as exc:
         report["preview_status"] = "renderer_unavailable"
         report["renderer_error"] = str(exc)
@@ -133,6 +162,7 @@ def render_deck(pptx_path: Path, out_dir: Path, dpi: int = 150) -> dict:
 
     contact = build_contact_sheet(slide_pngs, out_dir / "contact_sheet.png")
     report.update({
+        "render_review": __import__("render_review").review(pdf_path),
         "preview_status": "rendered",
         "dpi": dpi,
         "slide_pngs": [str(p) for p in slide_pngs],

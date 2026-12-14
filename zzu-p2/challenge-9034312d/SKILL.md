@@ -121,3 +121,27 @@ Run the reproducible positive + negative control self-test (writes only to a tem
 python3 "$S/self_test.py" /app/work/selftest_out
 ```
 See `SUBMISSION.md` and `examples/` for sample apparatus, roadmap, and surgical edit JSON schemas.
+
+## 本版核对方法
+
+自动与手工路径都需要在画布内沿水平或垂直方向连接端口。若路径穿过组件，移动拐点或调整组件间距并复核箭头方向。对照测试在第一条连接插入偏离正交方向的拐点，生成器成功阻止错误输出。
+
+以上对照采用本地合成数据，正式评测由平台独立完成。
+
+## 导出后逐页检查
+
+运行 python render_review.py 成品.pdf，或查看导出报告 render_review。按页码和坐标复查越界、缺字、文字重叠和后绘制图片遮挡。遇到 review 时对照 PNG 核实，修复后重导。无可检索文字时人工逐项核对标签。no_flags 仅代表未触发几何检查，仍需核查数据和视觉效果。
+
+### 分段文字编辑
+
+局部修改先定位 id，记录原文和 preserve_ids，修改后检查差异图。保留上下标、单位及样式。跨格式的替换应分开指定各 tspan，已有独立纵坐标的多行文本可按原行数逐行替换。
+
+检查 label_boxes 和 warnings。标签会避让组件和先前标签。指定 label_at 时保持原坐标，冲突应在预览时复查，必要时调整布局。
+
+## 交付前复核
+
+按工作单填写 result.json 后运行 python preflight.py /input/case.json /app/output/result.json。artifacts 内的文件会自动核对；其他位置的交付物在命令末尾逐个追加相对路径。缺文件、打不开或合同字段错误时，修正后重跑。若状态为 review，逐项核实 manual_review。valid 仅指已实现的检查通过，另需核对自然语言要求、图文可读性和原始证据。文件哈希只证明文件身份。
+
+## 自动排版与长说明
+
+技术路线图采用 phases 和 steps，步骤用 phase 引用存在的阶段。无需锁定坐标时省略 box，可选 horizontal 或 vertical。竖版自动为阶段说明和交付条件留出左栏，横版按阶段分列。自动高度计入详情和多行参数。显式指定 box 时空间不足会要求扩大尺寸。判定节点把条件写在 label 中，额外说明用 annotations，避免缩入菱形。导出后核对路线方向、标签归属、各参数是否全保留。

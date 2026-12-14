@@ -86,21 +86,48 @@ def _set_text_preserving_tspan(el: etree._Element, before: str, after: str) -> N
     current = _get_full_text(el)
     if current != before and current.strip() != before.strip():
         raise ValueError(f"Text precondition mismatch on id='{el.get('id')}': expected '{before}', found '{current}'")
-    tspans = [c for c in el if c.tag == SVG + "tspan"]
-    if not tspans:
-        el.text = after
+    if current==after:
         return
-    # Preserve tspan formatting: split multiline after across existing tspans, or put in first tspan
-    lines = after.split("\n")
-    if len(lines) == len(tspans):
-        el.text = None
-        for ts, ln in zip(tspans, lines):
-            ts.text = ln
-    else:
-        el.text = None
-        tspans[0].text = after
-        for ts in tspans[1:]:
-            ts.text = ""
+    if not len(el):
+        el.text=after
+        return
+    lines=after.split("\n")
+    if len(lines)>1 and len(lines)==len(el) and not (el.text or "").strip() and all(
+            child.tag==SVG+"tspan" and not len(child) and not (child.tail or "").strip()
+            and ("dy" in child.attrib or "y" in child.attrib) for child in el):
+        for child,line in zip(el,lines):
+            child.text=line
+        return
+    # Keep text, tails, superscripts and nested style boundaries intact.
+    runs=[]
+    def collect(node):
+        if node.text:
+            runs.append((node,"text",node.text))
+        for child in node:
+            if isinstance(child.tag,str):
+                collect(child)
+            if child.tail:
+                runs.append((child,"tail",child.tail))
+    collect(el)
+    if "".join(v for _,_,v in runs)!=current:
+        raise ValueError("Ambiguous SVG text structure; select the child span by ID")
+    start=0
+    while start<min(len(current),len(after)) and current[start]==after[start]:
+        start+=1
+    end=len(current)
+    stop=len(after)
+    while end>start and stop>start and current[end-1]==after[stop-1]:
+        end-=1
+        stop-=1
+    offset=0
+    for node,attr,old in runs:
+        if offset<=start and end<=offset+len(old):
+            setattr(node,attr,old[:start-offset]+after[start:stop]+old[end-offset:])
+            if _get_full_text(el)!=after:
+                raise ValueError("Edited label failed round-trip")
+            return
+        offset+=len(old)
+    raise ValueError("Edit crosses formatting boundaries; target separate tspan IDs")
 
 
 def inspect_svg_file(path: Path) -> dict:
@@ -218,6 +245,9 @@ def apply_patch(tree: etree._ElementTree, spec: dict, allow_geometry: bool = Fal
             parent.remove(matches[0])
             removed_ids.append(rid)
 
+    ids=tree.xpath("//@id")
+    if len(set(ids))!=len(ids):
+        raise ValueError("Duplicate SVG identifier after patch")
     # Verify untouched anchors remain byte-identical in C14N
     verified_anchors = []
     for pid, orig_c14n in before_anchors.items():
