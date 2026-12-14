@@ -1,0 +1,18 @@
+{
+  "case_id": "demo-ppt-adapt-001",
+  "output_contract": {
+    "type": "object",
+    "required": ["case_id", "status", "artifacts", "slide_count", "sources", "uncertainties"],
+    "properties": {
+      "case_id": {"type": "string"},
+      "status": {"type": "string"},
+      "slide_count": {"type": "integer"},
+      "artifacts": {
+        "type": "object",
+        "required": ["pptx"]
+      },
+      "sources": {"type": "array"},
+      "uncertainties": {"type": "array"}
+    }
+  }
+}

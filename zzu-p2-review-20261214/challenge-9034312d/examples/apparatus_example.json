@@ -1,0 +1,174 @@
+{
+  "diagram_type": "apparatus",
+  "title": "Demo Fixed-Bed Catalytic Reactor Apparatus (Synthetic Example)",
+  "subtitle": "Dual-encoded flows: Material, Thermal Energy, Control Signal, Recycle, Exhaust & Mounting",
+  "size": [1160, 620],
+  "scale_note": "Synthetic demo schematic — not to physical scale",
+  "zones": [
+    {
+      "id": "feed-section",
+      "label": "Feed Delivery Subsystem",
+      "box": [24, 72, 370, 230],
+      "source": "source_example.txt:L2-L3"
+    },
+    {
+      "id": "reaction-section",
+      "label": "Reaction & Thermal Control Zone",
+      "box": [424, 72, 340, 440],
+      "source": "source_example.txt:L3-L7"
+    },
+    {
+      "id": "separation-section",
+      "label": "Separation & Exhaust Zone",
+      "box": [794, 72, 342, 440],
+      "source": "source_example.txt:L6"
+    }
+  ],
+  "components": [
+    {
+      "id": "T1",
+      "role": "tank",
+      "label": "Feed Tank (T-1)",
+      "detail": "Liquid precursor reservoir",
+      "params": ["Ambient"],
+      "box": [44, 120, 152, 92],
+      "source": "source_example.txt:L2",
+      "ports": [
+        {"id": "out", "side": "right", "position": 0.5, "direction": "out", "source": "source_example.txt:L2"}
+      ]
+    },
+    {
+      "id": "P1",
+      "role": "pump",
+      "label": "Metering Pump (P-1)",
+      "params": ["20 mL/min"],
+      "box": [228, 120, 150, 92],
+      "source": "source_example.txt:L2",
+      "ports": [
+        {"id": "in", "side": "left", "position": 0.5, "direction": "in", "source": "source_example.txt:L2"},
+        {"id": "out", "side": "right", "position": 0.5, "direction": "out", "source": "source_example.txt:L3"}
+      ]
+    },
+    {
+      "id": "V1",
+      "role": "valve",
+      "label": "Control Valve (V-1)",
+      "box": [228, 355, 150, 82],
+      "source": "source_example.txt:L3",
+      "ports": [
+        {"id": "in", "side": "top", "position": 0.5, "direction": "in", "source": "source_example.txt:L3"},
+        {"id": "out", "side": "right", "position": 0.5, "direction": "out", "source": "source_example.txt:L3"},
+        {"id": "ctrl", "side": "left", "position": 0.5, "direction": "in", "source": "source_example.txt:L5"}
+      ]
+    },
+    {
+      "id": "C1",
+      "role": "controller",
+      "label": "PLC Controller (C-1)",
+      "detail": "PID valve regulation",
+      "box": [44, 355, 152, 92],
+      "source": "source_example.txt:L5",
+      "ports": [
+        {"id": "sig_in", "side": "bottom", "position": 0.5, "direction": "in", "source": "source_example.txt:L5"},
+        {"id": "cmd_out", "side": "right", "position": 0.45, "direction": "out", "source": "source_example.txt:L5"}
+      ]
+    },
+    {
+      "id": "R1",
+      "role": "reactor",
+      "label": "Fixed-Bed Reactor (R-1)",
+      "params": ["350 °C", "0.5 MPa"],
+      "box": [454, 150, 270, 108],
+      "source": "source_example.txt:L3",
+      "ports": [
+        {"id": "feed_in", "side": "left", "position": 0.65, "direction": "in", "source": "source_example.txt:L3"},
+        {"id": "rec_in", "side": "top", "position": 0.5, "direction": "in", "source": "source_example.txt:L6"},
+        {"id": "heat_in", "side": "bottom", "position": 0.35, "direction": "in", "source": "source_example.txt:L4"},
+        {"id": "gauge_mnt", "side": "bottom", "position": 0.78, "direction": "undirected", "source": "source_example.txt:L7"},
+        {"id": "prod_out", "side": "right", "position": 0.5, "direction": "out", "source": "source_example.txt:L5"}
+      ]
+    },
+    {
+      "id": "H1",
+      "role": "heater",
+      "label": "Electric Furnace (H-1)",
+      "detail": "Thermal supply",
+      "box": [454, 345, 148, 86],
+      "source": "source_example.txt:L4",
+      "ports": [
+        {"id": "heat_out", "side": "top", "position": 0.5, "direction": "out", "source": "source_example.txt:L4"}
+      ]
+    },
+    {
+      "id": "G1",
+      "role": "sensor",
+      "label": "Gauge (G-1)",
+      "detail": "Co-located mount",
+      "box": [620, 345, 126, 86],
+      "source": "source_example.txt:L7",
+      "ports": [
+        {"id": "mnt", "side": "top", "position": 0.5, "direction": "undirected", "source": "source_example.txt:L7"}
+      ]
+    },
+    {
+      "id": "S1",
+      "role": "sensor",
+      "label": "Inline Temp Sensor (S-1)",
+      "box": [820, 126, 200, 74],
+      "source": "source_example.txt:L5",
+      "ports": [
+        {"id": "in", "side": "left", "position": 0.5, "direction": "in", "source": "source_example.txt:L5"},
+        {"id": "out", "side": "bottom", "position": 0.5, "direction": "out", "source": "source_example.txt:L6"},
+        {"id": "sig", "side": "right", "position": 0.5, "direction": "out", "source": "source_example.txt:L5"}
+      ]
+    },
+    {
+      "id": "F1",
+      "role": "filter",
+      "label": "Condenser & Separator (F-1)",
+      "box": [820, 250, 210, 82],
+      "source": "source_example.txt:L6",
+      "ports": [
+        {"id": "in", "side": "top", "position": 0.45, "direction": "in", "source": "source_example.txt:L6"},
+        {"id": "rec_out", "side": "left", "position": 0.3, "direction": "out", "source": "source_example.txt:L6"},
+        {"id": "liq_out", "side": "bottom", "position": 0.3, "direction": "out", "source": "source_example.txt:L6"},
+        {"id": "gas_out", "side": "bottom", "position": 0.78, "direction": "out", "source": "source_example.txt:L6"}
+      ]
+    },
+    {
+      "id": "SC1",
+      "role": "sample",
+      "label": "Collector (SC-1)",
+      "box": [812, 396, 140, 76],
+      "source": "source_example.txt:L6",
+      "ports": [
+        {"id": "in", "side": "top", "position": 0.5, "direction": "in", "source": "source_example.txt:L6"}
+      ]
+    },
+    {
+      "id": "W1",
+      "role": "module",
+      "label": "Scrubber (W-1)",
+      "detail": "Exhaust vent",
+      "box": [974, 396, 140, 76],
+      "source": "source_example.txt:L6",
+      "ports": [
+        {"id": "in", "side": "top", "position": 0.5, "direction": "in", "source": "source_example.txt:L6"}
+      ]
+    }
+  ],
+  "connections": [
+    {"id": "f1", "from": "T1.out", "to": "P1.in", "kind": "material", "source": "source_example.txt:L2"},
+    {"id": "f2", "from": "P1.out", "to": "V1.in", "kind": "material", "label": "20 mL/min", "source": "source_example.txt:L2-L3"},
+    {"id": "f3", "from": "V1.out", "to": "R1.feed_in", "kind": "material", "source": "source_example.txt:L3"},
+    {"id": "e1", "from": "H1.heat_out", "to": "R1.heat_in", "kind": "energy", "label": "Heat", "source": "source_example.txt:L4"},
+    {"id": "u1", "from": "G1.mnt", "to": "R1.gauge_mnt", "kind": "undirected", "label": "Mount", "source": "source_example.txt:L7"},
+    {"id": "f4", "from": "R1.prod_out", "to": "S1.in", "kind": "material", "source": "source_example.txt:L5"},
+    {"id": "f5", "from": "S1.out", "to": "F1.in", "kind": "material", "source": "source_example.txt:L6"},
+    {"id": "f6", "from": "F1.liq_out", "to": "SC1.in", "kind": "material", "label": "Product", "source": "source_example.txt:L6"},
+    {"id": "w1", "from": "F1.gas_out", "to": "W1.in", "kind": "waste", "label": "Exhaust", "source": "source_example.txt:L6"},
+    {"id": "r1", "from": "F1.rec_out", "to": "R1.rec_in", "kind": "feedback", "label": "Recycle gas", "source": "source_example.txt:L6"},
+    {"id": "s1", "from": "S1.sig", "to": "C1.sig_in", "kind": "signal", "label": "Temp signal", "source": "source_example.txt:L5"},
+    {"id": "s2", "from": "C1.cmd_out", "to": "V1.ctrl", "kind": "signal", "label": "Valve cmd", "source": "source_example.txt:L5"}
+  ]
+}

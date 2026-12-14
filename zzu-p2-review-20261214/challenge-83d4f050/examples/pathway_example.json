@@ -1,0 +1,46 @@
+{
+  "title": "Demo EGFR–PI3K/AKT Signaling Pathway (Synthetic SBGN Example)",
+  "subtitle": "Subcellular compartments, transmembrane receptor, PTM badges, T-bar inhibition & log2FC color mapping",
+  "size": [1160, 760],
+  "data_encoding": {
+    "label": "Expression log2FC",
+    "min": -2.0,
+    "max": 2.0
+  },
+  "compartments": [
+    {"id": "extracellular", "kind": "extracellular", "label": "Extracellular Space", "box": [24, 72, 1112, 108], "source": "source_bio_example.txt:L2"},
+    {"id": "cytoplasm", "kind": "cytoplasm", "label": "Cytoplasm", "box": [24, 198, 1112, 260], "source": "source_bio_example.txt:L3-L5"},
+    {"id": "nucleus", "kind": "nucleus", "label": "Nucleus", "box": [120, 482, 920, 196], "source": "source_bio_example.txt:L6-L7"}
+  ],
+  "membranes": [
+    {"id": "plasma", "kind": "plasma", "label": "Plasma Membrane", "x0": 24, "x1": 1136, "y": 190, "thickness": 18, "source": "source_bio_example.txt:L2"},
+    {"id": "nuclear_env", "kind": "nuclear", "label": "Nuclear Envelope", "x0": 120, "x1": 1040, "y": 476, "thickness": 14, "pores": [[460, 510], [875, 925]], "source": "source_bio_example.txt:L6"}
+  ],
+  "entities": [
+    {"id": "EGF", "type": "ligand", "label": "EGF", "compartment": "extracellular", "canonical_id": "HGNC:3229", "species": "human", "box": [430, 96, 110, 40], "source": "source_bio_example.txt:L2"},
+    {"id": "Gefitinib", "type": "drug", "label": "Gefitinib", "compartment": "extracellular", "canonical_id": "ChEBI:49668", "box": [200, 94, 128, 44], "source": "source_bio_example.txt:L2"},
+    {"id": "EGFR", "type": "receptor", "label": "EGFR", "compartment": "membrane", "canonical_id": "HGNC:3236", "species": "human", "ptms": ["P"], "box": [435, 148, 100, 92], "source": "source_bio_example.txt:L2-L3"},
+    {"id": "PI3K", "type": "complex", "label": "PI3K Complex", "subunits": ["p85", "p110"], "compartment": "cytoplasm", "box": [400, 274, 170, 66], "source": "source_bio_example.txt:L3"},
+    {"id": "AKT1", "type": "protein", "label": "AKT1", "compartment": "cytoplasm", "canonical_id": "HGNC:391", "species": "human", "ptms": ["P"], "value": 1.8, "significance": "***", "box": [425, 378, 120, 48], "source": "source_bio_example.txt:L4"},
+    {"id": "mTORC1", "type": "complex", "label": "mTORC1", "subunits": ["mTOR", "Raptor"], "compartment": "cytoplasm", "box": [126, 286, 168, 66], "source": "source_bio_example.txt:L5"},
+    {"id": "Prolif", "type": "process", "label": "Cell Proliferation", "compartment": "cytoplasm", "box": [126, 386, 168, 46], "source": "source_bio_example.txt:L5"},
+    {"id": "FOXO3", "type": "protein", "label": "FOXO3", "compartment": "cytoplasm", "canonical_id": "HGNC:3821", "species": "human", "ptms": ["P"], "value": -1.4, "significance": "**", "box": [660, 378, 118, 48], "source": "source_bio_example.txt:L5"},
+    {"id": "STAT3", "type": "protein", "label": "STAT3", "compartment": "cytoplasm", "canonical_id": "HGNC:11364", "species": "human", "ptms": ["P"], "value": 1.2, "significance": "*", "box": [840, 274, 120, 48], "source": "source_bio_example.txt:L6"},
+    {"id": "STAT3_nuc", "type": "protein", "label": "STAT3 (Active)", "compartment": "nucleus", "canonical_id": "HGNC:11364", "species": "human", "ptms": ["P"], "value": 1.2, "box": [832, 524, 136, 48], "source": "source_bio_example.txt:L6"},
+    {"id": "MYC_gene", "type": "gene", "label": "MYC", "compartment": "nucleus", "canonical_id": "HGNC:7553", "species": "human", "box": [840, 608, 120, 52], "source": "source_bio_example.txt:L6"},
+    {"id": "NFkB", "type": "protein", "label": "NF-kB", "compartment": "nucleus", "box": [425, 540, 120, 48], "source": "source_bio_example.txt:L7"}
+  ],
+  "interactions": [
+    {"id": "i1", "from": "EGF", "to": "EGFR", "kind": "binding", "source": "source_bio_example.txt:L2"},
+    {"id": "i2", "from": "Gefitinib", "to": "EGFR", "kind": "inhibition", "from_side": "right", "to_side": "left", "source": "source_bio_example.txt:L2"},
+    {"id": "i3", "from": "EGFR", "to": "PI3K", "kind": "activation", "source": "source_bio_example.txt:L3"},
+    {"id": "i4", "from": "PI3K", "to": "AKT1", "kind": "phosphorylation", "source": "source_bio_example.txt:L4"},
+    {"id": "i5", "from": "AKT1", "to": "mTORC1", "kind": "activation", "from_side": "left", "to_side": "right", "source": "source_bio_example.txt:L5"},
+    {"id": "i6", "from": "mTORC1", "to": "Prolif", "kind": "activation", "source": "source_bio_example.txt:L5"},
+    {"id": "i7", "from": "AKT1", "to": "FOXO3", "kind": "inhibition", "from_side": "right", "to_side": "left", "source": "source_bio_example.txt:L5"},
+    {"id": "i8", "from": "EGFR", "to": "STAT3", "kind": "phosphorylation", "from_side": "right", "to_side": "top", "source": "source_bio_example.txt:L6"},
+    {"id": "i9", "from": "STAT3", "to": "STAT3_nuc", "kind": "translocation", "from_side": "bottom", "to_side": "top", "via": [[900, 476]], "label": "Nuclear import", "source": "source_bio_example.txt:L6"},
+    {"id": "i10", "from": "STAT3_nuc", "to": "MYC_gene", "kind": "transcription", "source": "source_bio_example.txt:L6"},
+    {"id": "i11", "from": "AKT1", "to": "NFkB", "kind": "indirect", "uncertain": true, "label": "Putative crosstalk", "source": "source_bio_example.txt:L7"}
+  ]
+}

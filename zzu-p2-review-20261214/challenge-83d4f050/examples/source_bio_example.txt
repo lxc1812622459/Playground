@@ -1,0 +1,7 @@
+[SYNTHETIC DEMO BIOLOGICAL MECHANISM — NOT A FORMAL BENCHMARK CASE]
+1. Extracellular ligand EGF binds transmembrane receptor EGFR at the plasma membrane; small-molecule inhibitor Gefitinib inhibits EGFR kinase activity.
+2. Activated phosphorylated EGFR (P) recruits and activates the cytoplasmic PI3K complex (p85/p110 subunits).
+3. PI3K phosphorylates and activates AKT1 (log2FC = +1.8, p < 0.001) in the cytoplasm.
+4. Activated AKT1 activates mTORC1 (mTOR/Raptor) to promote Cell Proliferation, while inhibiting FOXO3 via phosphorylation (log2FC = -1.4, p < 0.01).
+5. Activated STAT3 (log2FC = +1.2, p < 0.05) translocates across the nuclear envelope into the nucleus to drive transcription of target gene MYC (italic gene symbol).
+6. A putative indirect crosstalk between AKT1 and nuclear NF-kB remains unconfirmed in this study (marked uncertain).

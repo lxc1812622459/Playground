@@ -1,0 +1,28 @@
+{
+  "diagram_type": "roadmap",
+  "orientation": "horizontal",
+  "title": "示例技术路线图：材料制备与性能闭环验证（合成演示）",
+  "subtitle": "阶段泳道 + 编号步骤 + 质检决策分支 + 不合格回流机制",
+  "phases": [
+    {"id": "p1", "label": "阶段一：原料预处理与表征", "milestone": "交付：表征基线表", "source": "source_example.txt:L8"},
+    {"id": "p2", "label": "阶段二：工艺构建与测试", "milestone": "交付：工况测试集", "source": "source_example.txt:L8"},
+    {"id": "p3", "label": "阶段三：质检与闭环判定", "milestone": "阈值判定节点", "source": "source_example.txt:L8"},
+    {"id": "p4", "label": "阶段四：复现验证与归档", "milestone": "最终可复现报告", "source": "source_example.txt:L8"}
+  ],
+  "steps": [
+    {"id": "s1", "phase": "p1", "step_no": "01", "role": "step", "label": "样品制备与预处理", "detail": "干燥、筛分并记录批次号", "params": ["25 °C"], "source": "source_example.txt:L8"},
+    {"id": "s2", "phase": "p1", "step_no": "02", "role": "step", "label": "理化表征基线", "detail": "粒度分布与比表面积测定", "source": "source_example.txt:L8"},
+    {"id": "s3", "phase": "p2", "step_no": "03", "role": "step", "label": "工艺参数优化", "detail": "温度与流速多因素实验", "params": ["350 °C", "20 mL/min"], "source": "source_example.txt:L8"},
+    {"id": "s4", "phase": "p2", "step_no": "04", "role": "step", "label": "性能平行检测", "detail": "n=3 平行重复测定", "source": "source_example.txt:L8"},
+    {"id": "s5", "phase": "p3", "role": "decision", "label": "指标是否达标？", "source": "source_example.txt:L8"},
+    {"id": "s6", "phase": "p4", "step_no": "06", "role": "milestone", "label": "复现验证与归档", "detail": "独立复跑并输出完整审计", "source": "source_example.txt:L8"}
+  ],
+  "connections": [
+    {"id": "e1", "from": "s1", "to": "s2", "kind": "sequence", "source": "source_example.txt:L8"},
+    {"id": "e2", "from": "s2", "to": "s3", "kind": "sequence", "source": "source_example.txt:L8"},
+    {"id": "e3", "from": "s3", "to": "s4", "kind": "sequence", "source": "source_example.txt:L8"},
+    {"id": "e4", "from": "s4", "to": "s5", "kind": "sequence", "source": "source_example.txt:L8"},
+    {"id": "e5", "from": "s5", "to": "s6", "kind": "sequence", "label": "达标 (Yes)", "source": "source_example.txt:L8"},
+    {"id": "e6", "from": "s5", "to": "s3", "from_side": "bottom", "to_side": "bottom", "to_pos": 0.78, "kind": "feedback", "label": "未达标回流调参", "source": "source_example.txt:L8"}
+  ]
+}

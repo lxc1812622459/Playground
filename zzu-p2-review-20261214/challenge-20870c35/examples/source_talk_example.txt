@@ -1,0 +1,6 @@
+[SYNTHETIC DEMO RESEARCH MATERIAL — NOT A FORMAL BENCHMARK CASE]
+1. Problem: Lithium-metal anodes suffer dendritic growth causing capacity fade below 70% within 80 cycles.
+2. Method: Dual-salt electrolyte (LiFSI + LiDFOB, 1.2 M) forms an inorganic-rich LiF/B-O SEI layer verified by XPS (Fig. 1).
+3. Key Results: Full cells retain 91.4% capacity after 300 cycles at 1C (n=4 cells, p < 0.001 vs 64.2% carbonate control, Fig. 2 & Table 1).
+4. Supplementary Detail (Backup Candidate): Full impedance Nyquist spectra across -20 C to 60 C (Fig. S3) and 12-step solvent purification protocol.
+5. Limitations: High-temperature storage (>60 C) gas evolution requires long-term pouch-cell testing.
