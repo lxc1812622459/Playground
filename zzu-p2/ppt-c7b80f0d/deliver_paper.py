@@ -10,6 +10,7 @@ from fact_check import contains as fact_contains, normalize as fact_norm
 from paper_qa import audit_paper_deck
 from ppt_render import render_deck
 from render_review import review as review_pdf
+from talk_planner import audit_talk_plan, export_talk_artifacts
 
 try:
     import pymupdf
@@ -33,6 +34,8 @@ def deliver(
     out_dir = output_pptx.parent
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    talk_rep = audit_talk_plan(plan)
+    export_talk_artifacts(plan, talk_rep, out_dir)
     manifest = build_deck(plan, material_root.resolve(), output_pptx)
     render_rep = render_deck(output_pptx, out_dir, dpi=dpi)
 
@@ -72,8 +75,10 @@ def deliver(
         "pptx": str(output_pptx),
         "pdf": str(pdf_path) if (pdf_path and pdf_path.is_file()) else None,
         "contact_sheet": render_rep.get("contact_sheet"),
+        "talk_outline": str(out_dir / "talk_outline.md"),
         "slide_pngs": render_rep.get("slide_pngs", []),
         "base_slides_cleared": manifest.get("base_slides_cleared", 0),
+        "talk_pacing": talk_rep,
         "fonts_applied": manifest.get("fonts_applied"),
         "font_substitutions": manifest.get("font_substitutions", []),
         "render": render_rep,
@@ -101,8 +106,11 @@ def main() -> None:
         "pptx": rep["pptx"],
         "pdf": rep["pdf"],
         "contact_sheet": rep["contact_sheet"],
+        "talk_outline": rep["talk_outline"],
         "slides": len(rep.get("slide_pngs", [])) or rep["paper_qa"].get("slide_count"),
         "base_slides_cleared": rep["base_slides_cleared"],
+        "talk_status": rep["talk_pacing"].get("status"),
+        "talk_warnings": rep["talk_pacing"].get("warnings", [])[:5],
         "render_status": rep["render"].get("preview_status"),
         "render_review": rep["render_review"].get("status"),
         "render_issues": rep["render_review"].get("issues", [])[:8],

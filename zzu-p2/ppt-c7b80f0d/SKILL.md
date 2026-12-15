@@ -23,7 +23,7 @@ description: "Execute 论文转学术 PPT work orders with IMRaD figure/table in
 - **真实图表与零抄错数值**：
   - 优先用 `crop_ref` 从 `paper_index.json` 的真实 `box_pt` 以 250 DPI 裁切原论文图表（等比 `contain`，0% 拉伸），或用原生表格复现论文精确数字、单位、样本量（`n`）与显著性（`p`/FDR）。严禁占位框或凭空造曲线。
   - 页内引用编号（`Fig. X` / `Table X`）必须与 `paper_index.json` 一致；关键数值与表格行/列用 `required_labels`、`evidence_rows` 与 `changes_from_data` 自动拦截正负号反写、基准颠倒和单位混用。
-- **非重复型口语化讲稿与 Q&A**：要点简明（每框 3–5 条、正文 ≥ 11–14 pt），`notes` 补充页间过渡、实验细节与潜在评审问答，**不逐字复读页内要点**；需要独立讲稿时开启 `"speaker_sheet": true`。
+- **非重复型口语化讲稿、计时与 Q&A（`talk_planner.py`）**：要点简明（每框 3–5 条、正文 ≥ 11–14 pt），每页设置合理 `seconds`（备用页标 `"role": "backup", "seconds": 0`），`notes` 补充页间过渡、实验细节与潜在评审问答，**不逐字复读页内要点**；`deliver_paper.py` 自动按中英双语语速核对时长并生成 `talk_outline.md`（需要独立讲稿可另开 `"speaker_sheet": true`）。
 - **真实模板继承与整册一致**：`base` 指向真实目标模板（新建整稿自动清空模板示范页与残留空框、核验 Linux 字体并记录 `font_substitutions`），全册统一页脚与页码。
 
 ## 3. 一键生成、渲染与全链路质检（约第 16 轮前产出首版成稿）
