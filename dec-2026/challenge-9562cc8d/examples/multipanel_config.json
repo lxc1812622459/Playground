@@ -1,0 +1,50 @@
+{
+  "style_preset": "nature",
+  "width_mm": 183,
+  "height_mm": 86,
+  "dpi": 300,
+  "stem": "multipanel_demo",
+  "columns": 3,
+  "title": "Synthetic Multi-Panel Scientific Figure (Demo Only)",
+  "panels": [
+    {
+      "table": "bar_data.csv",
+      "kind": "bar",
+      "x": "Group",
+      "y": "Mean",
+      "series": "Series",
+      "error": "SD",
+      "sample_count": "N",
+      "error_definition": "Mean ± SD (n = 6)",
+      "xlabel": "实验分组",
+      "ylabel": "相对表达量 (a.u.)",
+      "title": "分组表达量对比",
+      "ylim": [0, 115],
+      "annotations": [
+        {"type": "bracket", "x1": 1.82, "x2": 2.18, "y": 98, "label": "*** (p<0.001)"}
+      ]
+    },
+    {
+      "table": "dist_data.csv",
+      "kind": "box",
+      "x": "Condition",
+      "y": "Response",
+      "xlabel": "Treatment",
+      "ylabel": "Activity (μM/min)",
+      "title": "Dose Distribution (n = 5)"
+    },
+    {
+      "table": "heatmap_data.csv",
+      "kind": "heatmap",
+      "x": "Sample",
+      "y": "Gene",
+      "value": "Log2FC",
+      "vmin": -2.0,
+      "vmax": 2.0,
+      "colorbar_label": "log2FC",
+      "xlabel": "Tumor Sample",
+      "ylabel": "Target Gene",
+      "title": "Differential Expression"
+    }
+  ]
+}
