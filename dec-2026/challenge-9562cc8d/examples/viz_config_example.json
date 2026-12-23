@@ -1,0 +1,43 @@
+{
+  "title": "Synthetic Material Property Visualization (Example Only)",
+  "preset": "nature_double",
+  "cols": 2,
+  "width_mm": 183,
+  "height_mm": 136,
+  "dpi": 300,
+  "stem": "example_materials_fig",
+  "panels": [
+    {
+      "type": "box_strip",
+      "x": "treatment",
+      "y": "strength_mpa",
+      "order": ["Control", "LowDose", "HighDose"],
+      "title": "Strength by Treatment Group",
+      "xlabel": "Treatment Group",
+      "ylabel": "Compressive Strength (MPa)"
+    },
+    {
+      "type": "scatter",
+      "x": "porosity_pct",
+      "y": "strength_mpa",
+      "hue": "treatment",
+      "title": "Strength vs Porosity (OLS + 95% CI)",
+      "xlabel": "Porosity (%)",
+      "ylabel": "Compressive Strength (MPa)"
+    },
+    {
+      "type": "pca_biplot",
+      "hue": "treatment",
+      "columns": ["dose_mg", "strength_mpa", "porosity_pct", "density_gcm3", "trace_ppm"],
+      "top_loadings": 4,
+      "title": "Standardized PCA Biplot"
+    },
+    {
+      "type": "zscore_heatmap",
+      "group": "treatment",
+      "order": ["Control", "LowDose", "HighDose"],
+      "columns": ["dose_mg", "strength_mpa", "porosity_pct", "density_gcm3", "trace_ppm"],
+      "title": "Z-score Standardized Group Profile"
+    }
+  ]
+}

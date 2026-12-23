@@ -1,5 +1,5 @@
 {
-  "case_id": "demo-source-chart-001",
+  "case_id": "synthetic-viz-example-001",
   "output_contract": {
     "type": "object",
     "required": ["case_id", "status", "artifacts", "sources", "uncertainties"],
@@ -8,7 +8,7 @@
       "status": {"type": "string"},
       "artifacts": {
         "type": "object",
-        "required": ["svg", "pdf", "png"]
+        "required": ["svg", "pdf", "png", "caption", "stats_summary", "reproduce_script"]
       },
       "sources": {"type": "array"},
       "uncertainties": {"type": "array"}
