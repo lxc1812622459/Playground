@@ -1,140 +1,114 @@
-"""End-to-end positive and negative control self-test for source-value-chart-studio."""
+"""End-to-end self-test for challenge-9562cc8d (SQLite + CSV profiling, multi-panel scatter/box_strip/corr_heatmap, grayscale check, PDF review, and negative controls)."""
 from __future__ import annotations
 
-import argparse
 import json
+import math
+import sqlite3
+import sys
 from pathlib import Path
 
-from chart_engine import build_chart
-from chart_qa import verify_chart
-from provenance_audit import validate_result_contract
-from render_export import export_svg
-from svg_editor import apply_patch, generate_visual_diff, parse_svg
+from data_profiler import inspect_directory
+from preflight import validate_result_contract
+from viz_deliver import audit_figure
+from sci_plotter import build_visualization
 
 
-def _assert_raises(fn, label: str) -> str:
-    try:
-        fn()
-    except Exception as exc:
-        return f"PASS ({label}): caught {type(exc).__name__}: {exc}"
-    raise AssertionError(f"Negative control did not raise: {label}")
-
-
-def run_all(out_dir: Path) -> dict:
-    root = Path(__file__).resolve().parent
-    examples = root / "examples"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    summary: dict = {"positive_tests": {}, "negative_controls": []}
-
-    # 1. Multi-panel Nature-style figure (grouped bar + CJK + bracket, boxplot + points, annotated heatmap)
-    prov = build_chart(examples / "bar_data.csv", examples / "multipanel_config.json", out_dir)
-    svg_path = out_dir / "multipanel_demo.svg"
-    qa = verify_chart(
-        out_dir / "multipanel_demo-sources.json",
-        examples,
-        svg_path,
-        required_labels=["Wildtype", "Knockout", "log2FC", "EGFR"],
-        expected_width_mm=183.0,
-        expected_dpi=300,
-    )
-    assert qa["status"] == "pass", f"Multi-panel chart QA failed: {qa}"
-    summary["positive_tests"]["multipanel_chart"] = {
-        "panels": len(prov["panels"]),
-        "verified_marks": qa["verified_marks"],
-        "editable_text_nodes": qa["editable_text_nodes"],
-        "pdf_mm": qa["pdf_mm"],
-        "png_pixels": qa["png_pixels"],
-        "qa_status": qa["status"],
-    }
-
-    # 2. Surgical SVG style edit + untouched anchor check + Before/After/Diff strip
-    # Pick a deterministic bar element id from panel a
-    tree = parse_svg(svg_path)
-    edited_svg = out_dir / "multipanel_edited.svg"
-    # Verify a-row-2 exists and edit opacity on a-row-6 while preserving a-row-2
-    apply_patch(
-        tree,
-        {
-            "preserve_ids": ["a-row-2"],
-            "changes": [{"id": "a-row-6", "field": "opacity", "before": None, "after": "0.65"}],
-        },
-        allow_geometry=False,
-    )
-    tree.write(str(edited_svg), encoding="UTF-8", xml_declaration=True)
-    edit_exp = export_svg(edited_svg, width_mm=183.0, dpi=200)
-    orig_exp = export_svg(svg_path, pdf_path=out_dir / "orig_cmp.pdf", png_path=out_dir / "orig_cmp.png", width_mm=183.0, dpi=200)
-    diff_rec = generate_visual_diff(Path(orig_exp["png"]), Path(edit_exp["png"]), out_dir / "chart_diff.png")
-    assert diff_rec["changed_pixels"] > 0
-    summary["positive_tests"]["surgical_svg_edit"] = {"diff_changed_pixels": diff_rec["changed_pixels"], "preserved": ["a-row-2"]}
-
-    # 3. Contract verification
-    res_json = out_dir / "result.json"
-    res_json.write_text(
-        json.dumps(
-            {
-                "case_id": "demo-source-chart-001",
-                "status": "completed",
-                "artifacts": {"svg": "multipanel_demo.svg", "pdf": "multipanel_demo.pdf", "png": "multipanel_demo.png"},
-                "sources": [{"dataset": p["dataset"], "sha256": p["sha256"]} for p in prov["panels"]],
-                "uncertainties": [],
-            },
-            ensure_ascii=False,
-            indent=2,
-        ),
-        encoding="utf-8",
-    )
-    summary["positive_tests"]["contract"] = validate_result_contract(
-        examples / "case_example.json",
-        res_json,
-        ["multipanel_demo.svg", "multipanel_demo.pdf", "multipanel_demo.png"],
-    )
-
-    # 4. Five Negative Controls
-    # 4a. Missing error_definition when plotting error bars
-    bad_err_cfg = out_dir / "bad_err.json"
-    bad_err_cfg.write_text(json.dumps({"kind": "bar", "x": "Group", "y": "Mean", "series": "Series", "error": "SD", "xlabel": "X", "ylabel": "Y"}), encoding="utf-8")
-    summary["negative_controls"].append(_assert_raises(lambda: build_chart(examples / "bar_data.csv", bad_err_cfg, out_dir / "neg1"), "missing_error_definition"))
-
-    # 4b. Truncated zero baseline on bar chart
-    bad_ylim_cfg = out_dir / "bad_ylim.json"
-    bad_ylim_cfg.write_text(json.dumps({"kind": "bar", "x": "Group", "y": "Mean", "series": "Series", "ylim": [20, 110], "xlabel": "X", "ylabel": "Y"}), encoding="utf-8")
-    summary["negative_controls"].append(_assert_raises(lambda: build_chart(examples / "bar_data.csv", bad_ylim_cfg, out_dir / "neg2"), "truncated_bar_baseline"))
-
-    # 4c. Uncached Excel formula cell must be refused (never plotted as 0)
-    from openpyxl import Workbook
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Data"
-    ws.append(["Group", "Mean"])
-    ws.append(["Ctrl", "=AVERAGE(10,20)"])
-    xlsx_path = out_dir / "uncached_formula.xlsx"
-    wb.save(xlsx_path)
-    xlsx_cfg = out_dir / "xlsx_cfg.json"
-    xlsx_cfg.write_text(json.dumps({"kind": "bar", "sheet": "Data", "x": "Group", "y": "Mean", "xlabel": "G", "ylabel": "M"}), encoding="utf-8")
-    summary["negative_controls"].append(_assert_raises(lambda: build_chart(xlsx_path, xlsx_cfg, out_dir / "neg3"), "uncached_excel_formula"))
-
-    # 4d. Tampered y value in provenance JSON caught by chart_qa
-    tampered = json.loads((out_dir / "multipanel_demo-sources.json").read_text(encoding="utf-8"))
-    tampered["marks"][0]["y"] = 9999.0
-    tamp_path = out_dir / "tampered-sources.json"
-    tamp_path.write_text(json.dumps(tampered), encoding="utf-8")
-    qa_tamp = verify_chart(tamp_path, examples, svg_path)
-    assert qa_tamp["status"] == "fail" and any("Plotted y mismatch" in e for e in qa_tamp["errors"])
-    summary["negative_controls"].append("PASS (tampered_data_value): caught plotted y mismatch against raw CSV")
-
-    # 4e. Wrong case_id in result.json
-    bad_res = out_dir / "bad_res.json"
-    bad_res.write_text(json.dumps({"case_id": "wrong-id", "status": "completed"}), encoding="utf-8")
-    summary["negative_controls"].append(_assert_raises(lambda: validate_result_contract(examples / "case_example.json", bad_res, ["multipanel_demo.svg"]), "invalid_case_id"))
-
-    return summary
+def _build_synthetic_sqlite(db_path: Path) -> None:
+    if db_path.exists():
+        db_path.unlink()
+    conn = sqlite3.connect(db_path)
+    cur = conn.cursor()
+    cur.execute("CREATE TABLE experiments (sample_id INTEGER, treatment TEXT, dose_mg REAL, strength_mpa REAL, porosity_pct REAL, density_gcm3 REAL)")
+    rows = []
+    sid = 1
+    for gi, (grp, base_s, base_p) in enumerate([("Control", 32.0, 14.0), ("LowDose", 44.5, 11.2), ("HighDose", 58.0, 8.1)]):
+        for k in range(18):
+            dose = gi * 10.0 + (k % 5) * 0.8
+            strength = round(base_s + 0.6 * dose + math.sin(k) * 2.4, 2)
+            porosity = round(base_p - 0.12 * dose + math.cos(k) * 0.9, 2)
+            density = round(2.1 + 0.015 * strength - 0.02 * porosity, 3)
+            rows.append((sid, grp, dose, strength, porosity, density))
+            sid += 1
+    # Inject 1 missing value, 1 duplicate row, and 1 outlier
+    rows.append((sid, "HighDose", 25.0, None, 7.5, 2.5))
+    rows.append(rows[0])
+    rows.append((sid + 1, "Control", 1.0, 199.5, 15.0, 2.0))
+    cur.executemany("INSERT INTO experiments VALUES (?,?,?,?,?,?)", rows)
+    conn.commit()
+    conn.close()
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("out_dir", type=Path, nargs="?", default=Path("./selftest_chart"))
-    args = ap.parse_args()
-    print(json.dumps(run_all(args.out_dir), ensure_ascii=False, indent=2))
+    root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("./selftest_viz")
+    inp = root / "input"
+    out = root / "output"
+    work = root / "work"
+    for d in (inp, out, work):
+        d.mkdir(parents=True, exist_ok=True)
+
+    db_path = inp / "materials.sqlite"
+    _build_synthetic_sqlite(db_path)
+
+    # 1. Profile SQLite + export CSV
+    prof = inspect_directory(inp, export_dir=work / "tables")
+    tbl_prof = prof["files"][0]["tables"][0]
+    assert tbl_prof["row_count"] == 57, tbl_prof["row_count"]
+    assert tbl_prof["exact_duplicate_rows"] == 1
+    s_col = next(c for c in tbl_prof["columns"] if c["name"] == "strength_mpa")
+    assert s_col["missing"] == 1 and s_col["iqr_outliers"] >= 1
+
+    # 2. Build 3-panel publication visualization directly from SQLite
+    cfg = {
+        "title": "Synthetic Material Property Analysis",
+        "preset": "nature_double",
+        "cols": 3,
+        "width_mm": 183,
+        "height_mm": 74,
+        "dpi": 300,
+        "stem": "materials_fig",
+        "panels": [
+            {"type": "box_strip", "sqlite_table": "experiments", "x": "treatment", "y": "strength_mpa", "title": "Strength by Group", "xlabel": "Group", "ylabel": "Strength (MPa)"},
+            {"type": "scatter", "sqlite_table": "experiments", "x": "porosity_pct", "y": "strength_mpa", "hue": "treatment", "title": "Strength vs Porosity", "xlabel": "Porosity (%)", "ylabel": "Strength (MPa)"},
+            {"type": "corr_heatmap", "sqlite_table": "experiments", "columns": ["dose_mg", "strength_mpa", "porosity_pct", "density_gcm3"], "title": "Correlation Matrix"},
+        ],
+    }
+    cfg_path = work / "viz_config.json"
+    cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    rep = build_visualization(db_path, cfg_path, out)
+    qa = audit_figure(out / "materials_fig.svg", out / "materials_fig.pdf", out / "materials_fig.png", expected_width_mm=183.0, min_dpi=300, required_labels=["Strength (MPa)", "Porosity (%)"])
+    assert qa["status"] in {"pass", "pass_with_warnings"}, qa
+    assert not qa["errors"], qa["errors"]
+    assert Path(qa["checks"]["grayscale_preview"]).is_file()
+    assert (out / "caption.md").is_file()
+
+    # 3. Contract positive & negative control
+    case_path = inp / "case.json"
+    case_path.write_text(json.dumps({
+        "case_id": "viz-demo-001",
+        "output_contract": {"type": "object", "required": ["case_id", "status", "artifacts", "uncertainties"], "properties": {"case_id": {"type": "string"}, "status": {"type": "string"}, "artifacts": {"type": "object"}, "uncertainties": {"type": "array"}}},
+    }), encoding="utf-8")
+    res_path = out / "result.json"
+    res_path.write_text(json.dumps({
+        "case_id": "viz-demo-001",
+        "status": "completed",
+        "artifacts": {"svg": "materials_fig.svg", "pdf": "materials_fig.pdf", "png": "materials_fig.png", "caption": "caption.md"},
+        "uncertainties": ["1 row had missing strength_mpa and was excluded from Panel a/b."],
+    }), encoding="utf-8")
+    pref = validate_result_contract(case_path, res_path)
+    assert pref["status"] in {"valid", "review"}, pref
+
+    # Negative control: wrong case_id must raise ValueError
+    bad_res = out / "bad_result.json"
+    bad_res.write_text(json.dumps({"case_id": "WRONG", "status": "completed", "artifacts": {}, "uncertainties": []}), encoding="utf-8")
+    caught = False
+    try:
+        validate_result_contract(case_path, bad_res)
+    except ValueError:
+        caught = True
+    assert caught, "Negative control failed to catch case_id mismatch"
+    bad_res.unlink()
+
+    print(json.dumps({"status": "PASS", "qa_status": qa["status"], "pdf_size_mm": qa["checks"].get("pdf_size_mm"), "effective_dpi": qa["checks"].get("effective_dpi"), "render_review": qa["checks"].get("render_review", {}).get("status")}, indent=2))
 
 
 if __name__ == "__main__":

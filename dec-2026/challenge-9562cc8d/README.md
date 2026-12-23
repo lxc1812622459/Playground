@@ -1,10 +1,9 @@
 # 科研数据可视化 (`challenge-9562cc8d`)
 
-Source-grounded scientific data visualization Skill: data/schema inspection, publication-grade multi-panel SVG/PDF/300 DPI PNG generation, error bars & confidence bands, piecewise diverging heatmaps, and automated QA.
+End-to-end scientific data visualization Skill supporting CSV, TSV, XLSX, and SQLite databases: data quality profiling, statistical testing, colorblind-safe & grayscale-verified publication plots (SVG/PDF/300 DPI PNG), and standalone figure captions.
 
 ## Quick Verification
 
 ```bash
-python -B deliver_figure.py config examples/multipanel_config.json /tmp/chart.svg --table examples/bar_data.csv
-python -B self_test.py /tmp/selftest_vis
+python -B self_test.py /tmp/selftest_viz
 ```
